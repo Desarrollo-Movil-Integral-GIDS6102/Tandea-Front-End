@@ -733,8 +733,9 @@ class _AvisoEstado extends StatelessWidget {
       icono = Icons.celebration_rounded;
     } else if (esCobroUsuario) {
       titulo = '¡Es tu turno de cobrar!';
-      texto =
-          'En este turno tus números están exentos de pago: se descuentan automáticamente del dinero que recibes.';
+      texto = tanda.esOrganizador
+          ? 'Los demás participantes te pagan sus cuotas y tus propios números quedan exentos. Cuando juntes los pagos, marca tu turno como cobrado.'
+          : 'No tienes que pagar este turno. Solo espera a que el organizador te entregue tu dinero y confirma cuando lo recibas.';
       color = AppColors.success;
       icono = Icons.celebration_rounded;
     } else if (tieneRechazo) {
@@ -860,7 +861,9 @@ class _MisNumeros extends StatelessWidget {
                     ),
                     subtitle: Text(
                       n.exentoPorCobro
-                          ? 'Hoy te toca cobrar: no pagas este turno (se descuenta de tu cobro).'
+                          ? (tanda.esOrganizador
+                              ? 'Hoy es tu turno de cobrar: tus propios números no se pagan.'
+                              : 'Hoy te toca cobrar: no pagas este turno, solo espera tu dinero y confirma.')
                           : n.pagoEnRevision
                               ? 'Ya pagaste. Tu pago está siendo analizado por el organizador.'
                               : n.pagoConfirmado
@@ -1019,7 +1022,7 @@ class _TurnoVigente extends StatelessWidget {
           icon: Icon(esTurnoPropioOrg ? Icons.verified_rounded : Icons.payments_outlined),
           label: Text(
             esTurnoPropioOrg
-                ? 'Registrar mi cobro (turno #${turno.numberValue})'
+                ? 'Marcar mi turno #${turno.numberValue} como cobrado'
                 : (turno.tieneEntregaRechazada
                     ? 'Subir nuevo comprobante del turno #${turno.numberValue}'
                     : 'Registrar entrega del turno #${turno.numberValue}'),

@@ -274,16 +274,7 @@ class _CrearTandaViewState extends State<_CrearTandaView> {
                   ),
                 ],
 
-                // 1. Resumen Estimado en Tiempo Real (Espejo de calcularPlan)
-                ResumenEstimadoCard(
-                  plan: provider.planEstimado,
-                  periodicidad: provider.periodicidad,
-                  montoCuota: provider.montoCuota,
-                  tieneNumeroMuerto: provider.hasDeadNumber,
-                ),
-                const SizedBox(height: 24),
-
-                // 2. Información General
+                // 1. Información General
                 _buildSectionTitle(theme, 'Información general', Icons.badge_outlined),
                 const SizedBox(height: 12),
 
@@ -582,7 +573,16 @@ class _CrearTandaViewState extends State<_CrearTandaView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 20),
+
+                // Vista previa compacta antes de confirmar
+                ResumenEstimadoCard(
+                  plan: provider.planEstimado,
+                  periodicidad: provider.periodicidad,
+                  montoCuota: provider.montoCuota,
+                  tieneNumeroMuerto: provider.hasDeadNumber,
+                ),
+                const SizedBox(height: 24),
 
                 // Botón Enviar a POST /tandas
                 PrimaryButton(

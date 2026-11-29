@@ -141,7 +141,11 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          args.motivoRechazoPrevio != null ? 'Nuevo comprobante de entrega' : 'Registrar entrega',
+          args.esAutoEntregaOrganizador
+              ? 'Cobrar mi turno'
+              : (args.motivoRechazoPrevio != null
+                  ? 'Nuevo comprobante de entrega'
+                  : 'Registrar entrega'),
         ),
       ),
       body: SafeArea(
@@ -155,46 +159,96 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: AppColors.border),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Turno #${args.numero} · ${args.nombreReceptor}',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Monto a entregar: ${formatearMonedaMxn(args.total)}',
-                    key: const Key('entrega_total'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  if (args.descuento > 0) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _textoDescuento(args),
-                      key: const Key('entrega_descuento'),
-                      style: const TextStyle(color: AppColors.textSecondaryLight, fontSize: 13),
-                    ),
-                    if (args.numerosPropiosReceptor > 0 || args.adeudosTurnosAnteriores > 0) ...[
-                      const Divider(height: 18),
-                      if (args.numerosPropiosReceptor > 0)
-                        _LineaDescuento(
-                          etiqueta: 'Números propios de ${args.nombreReceptor} (${args.numerosPropiosReceptor})',
-                          valor: '-${formatearMonedaMxn(args.descuentoNumerosPropios)}',
+              child: args.esAutoEntregaOrganizador
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.verified_rounded, color: AppColors.success, size: 22),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Tu turno #${args.numero}',
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
                         ),
-                      if (args.adeudosTurnosAnteriores > 0)
-                        _LineaDescuento(
-                          etiqueta: 'Cuotas sin pagar de turnos anteriores (${args.adeudosTurnosAnteriores})',
-                          valor: '-${formatearMonedaMxn(args.descuentoAdeudosAnteriores)}',
+                        const SizedBox(height: 8),
+                        Text(
+                          'Recaudado de otros participantes: ${formatearMonedaMxn(args.total)}',
+                          key: const Key('entrega_total'),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryDark,
+                          ),
                         ),
-                    ],
-                  ],
-                ],
-              ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Tus propios números no se pagan en este turno. Al confirmar, tu cobro se registra automáticamente sin comprobante y la tanda avanza al siguiente turno.',
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
+                        ),
+                        if (args.cuotasNoConfirmadas > 0) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Nota: aún hay ${args.cuotasNoConfirmadas} ${args.cuotasNoConfirmadas == 1 ? 'cuota' : 'cuotas'} de otros participantes sin confirmar.',
+                            style: const TextStyle(
+                              color: AppColors.warning,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Turno #${args.numero} · ${args.nombreReceptor}',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Monto a entregar: ${formatearMonedaMxn(args.total)}',
+                          key: const Key('entrega_total'),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                        if (args.descuento > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _textoDescuento(args),
+                            key: const Key('entrega_descuento'),
+                            style: const TextStyle(color: AppColors.textSecondaryLight, fontSize: 13),
+                          ),
+                          if (args.numerosPropiosReceptor > 0 || args.adeudosTurnosAnteriores > 0) ...[
+                            const Divider(height: 18),
+                            if (args.numerosPropiosReceptor > 0)
+                              _LineaDescuento(
+                                etiqueta:
+                                    'Números propios de ${args.nombreReceptor} (${args.numerosPropiosReceptor})',
+                                valor: '-${formatearMonedaMxn(args.descuentoNumerosPropios)}',
+                              ),
+                            if (args.adeudosTurnosAnteriores > 0)
+                              _LineaDescuento(
+                                etiqueta:
+                                    'Cuotas sin pagar de turnos anteriores (${args.adeudosTurnosAnteriores})',
+                                valor: '-${formatearMonedaMxn(args.descuentoAdeudosAnteriores)}',
+                              ),
+                          ],
+                        ],
+                      ],
+                    ),
             ),
             if (args.motivoRechazoPrevio != null && args.motivoRechazoPrevio!.isNotEmpty) ...[
               const SizedBox(height: 14),
@@ -234,29 +288,24 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
                 style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600),
               ),
             ],
-            const SizedBox(height: 20),
-            CamposMontoHibrido(
-              transferenciaController: _transferencia,
-              efectivoController: _efectivo,
-              habilitado: !provider.enviando,
-              onTransferenciaChanged: (_) => setState(() {}),
-              onEfectivoChanged: (_) => setState(() {}),
-              mensajeSuma: _sumaValida
-                  ? null
-                  : 'Los dos montos deben sumar ${formatearMonedaMxn(args.total)}',
-            ),
-            const SizedBox(height: 16),
-            ComprobanteSelector(
-              requerido: !args.esAutoEntregaOrganizador,
-              habilitado: !provider.enviando,
-              comprobante: provider.evidencia,
-              onComprobanteSeleccionado: provider.seleccionarEvidencia,
-            ),
-            if (args.esAutoEntregaOrganizador) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Como organizador, tu cobro se confirma automáticamente y el comprobante es opcional.',
-                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            if (!args.esAutoEntregaOrganizador) ...[
+              const SizedBox(height: 20),
+              CamposMontoHibrido(
+                transferenciaController: _transferencia,
+                efectivoController: _efectivo,
+                habilitado: !provider.enviando,
+                onTransferenciaChanged: (_) => setState(() {}),
+                onEfectivoChanged: (_) => setState(() {}),
+                mensajeSuma: _sumaValida
+                    ? null
+                    : 'Los dos montos deben sumar ${formatearMonedaMxn(args.total)}',
+              ),
+              const SizedBox(height: 16),
+              ComprobanteSelector(
+                requerido: true,
+                habilitado: !provider.enviando,
+                comprobante: provider.evidencia,
+                onComprobanteSeleccionado: provider.seleccionarEvidencia,
               ),
             ],
             if (provider.errorMessage != null) ...[

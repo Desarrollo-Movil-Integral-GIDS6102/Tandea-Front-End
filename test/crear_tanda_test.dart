@@ -261,10 +261,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verifica presencia del Resumen Estimado
+      // Verifica presencia de la vista previa limpia (sin badge técnico)
       expect(find.byType(ResumenEstimadoCard), findsOneWidget);
-      expect(find.text('Resumen estimado'), findsOneWidget);
-      expect(find.text('En tiempo real'), findsOneWidget);
+      expect(find.text('Vista previa de tu tanda'), findsOneWidget);
+      expect(find.text('En tiempo real'), findsNothing);
 
       // Verifica campos de texto
       expect(find.text('Nombre de la tanda *'), findsOneWidget);
