@@ -75,6 +75,10 @@ class MockUnirseTandasRepository implements TandasRepository {
   Future<Result<TandaEntity>> iniciarTanda(String id) async => getTandaById(id);
 
   @override
+  Future<Result<TandaEntity>> actualizarTanda(String id, {required String nombre, String? descripcion}) async =>
+      getTandaById(id);
+
+  @override
   Future<Result<UnirseTandaResult>> joinTanda(JoinTandaParams params) async {
     lastJoinParams = params;
     return joinTandaResult ??

@@ -16,6 +16,8 @@ abstract class PagoRemoteDataSource {
   Future<PagoModel> obtenerPago(int idPayment);
   Future<PagoModel> confirmarPago(int idPayment);
   Future<PagoModel> rechazarPago(int idPayment, String motivo);
+  Future<PagoModel> cancelarPagoParticipante(int idPayment, String motivo);
+  Future<List<PagoModel>> obtenerHistorialNumero(int idNumber);
 }
 
 class PagoRemoteDataSourceImpl implements PagoRemoteDataSource {
@@ -132,6 +134,46 @@ class PagoRemoteDataSourceImpl implements PagoRemoteDataSource {
       return _leerPago(response.data);
     } on DioException catch (e) {
       NetworkErrorHandler.handleDioException(e, fallbackMessage: 'Error al rechazar el pago');
+    }
+  }
+
+  @override
+  Future<PagoModel> cancelarPagoParticipante(int idPayment, String motivo) async {
+    try {
+      final response = await apiClient.patch<dynamic>(
+        '${ApiConstants.pagosEndpoint}/$idPayment/cancelar',
+        data: <String, dynamic>{'motivo': motivo},
+      );
+      return _leerPago(response.data);
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al reemplazar el comprobante de pago',
+      );
+    }
+  }
+
+  @override
+  Future<List<PagoModel>> obtenerHistorialNumero(int idNumber) async {
+    try {
+      final response = await apiClient.get<dynamic>(
+        '${ApiConstants.pagosEndpoint}/numero/$idNumber/historial',
+      );
+      final rawData = response.data;
+      final List<dynamic> list;
+      if (rawData is List<dynamic>) {
+        list = rawData;
+      } else if (rawData is Map<String, dynamic> && rawData['data'] is List<dynamic>) {
+        list = rawData['data'] as List<dynamic>;
+      } else {
+        list = <dynamic>[];
+      }
+      return list.whereType<Map<String, dynamic>>().map(PagoModel.fromJson).toList();
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al consultar el historial de comprobantes',
+      );
     }
   }
 

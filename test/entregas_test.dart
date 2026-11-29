@@ -51,6 +51,15 @@ class _FakeRepo implements EntregaRepository {
   }
 
   @override
+  Future<Result<EntregaEntity>> rechazar(int idPayout, String motivo) async {
+    this.motivo = motivo;
+    return resultado;
+  }
+
+  @override
+  Future<Result<List<EntregaEntity>>> obtenerHistorialNumero(int idNumber) async => const Success([]);
+
+  @override
   Future<Result<void>> reportarProblema(int idPayout, String motivo) async {
     this.motivo = motivo;
     return const Success(null);

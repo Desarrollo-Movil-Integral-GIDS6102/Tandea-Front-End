@@ -15,10 +15,30 @@ class PerfilProvider extends ChangeNotifier {
   bool _codigoEnviado = false;
   bool _cambiandoPassword = false;
   bool _eliminando = false;
+  bool _verificandoEliminacion = false;
   String? _errorMessage;
   String? _mensaje;
 
   bool get eliminando => _eliminando;
+  bool get verificandoEliminacion => _verificandoEliminacion;
+
+  /// Verifica en el servidor si el usuario puede dar de baja su perfil o si tiene tandas sin concluir.
+  Future<EstadoEliminacionCuenta?> verificarEliminacion() async {
+    if (_verificandoEliminacion) return null;
+    _verificandoEliminacion = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await perfilRepository.verificarEliminacionCuenta();
+    EstadoEliminacionCuenta? estado;
+    result.when(
+      success: (data) => estado = data,
+      failure: (f) => _errorMessage = f.message,
+    );
+    _verificandoEliminacion = false;
+    notifyListeners();
+    return estado;
+  }
 
   /// Elimina la cuenta con la contraseña indicada. El llamador cierra la sesión si es `true`.
   Future<bool> eliminarCuenta(String password) async {

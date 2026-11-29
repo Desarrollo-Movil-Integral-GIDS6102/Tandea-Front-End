@@ -94,6 +94,13 @@ class _RevisarPagoScreenState extends State<RevisarPagoScreen> {
                   _ComparacionOcr(pago: pago),
                   const SizedBox(height: 16),
                   _Desglose(pago: pago, cuota: args.cuota),
+                  if (provider.historialNumero.length > 1) ...[
+                    const SizedBox(height: 16),
+                    _HistorialIntentosRevision(
+                      intentos: provider.historialNumero,
+                      idActual: pago.idPayment,
+                    ),
+                  ],
                   if (provider.errorMessage != null) ...[
                     const SizedBox(height: 16),
                     _BannerError(mensaje: provider.errorMessage!, onCerrar: provider.clearError),
@@ -734,6 +741,73 @@ class _BannerError extends StatelessWidget {
             onPressed: onCerrar,
             visualDensity: VisualDensity.compact,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistorialIntentosRevision extends StatelessWidget {
+  final List<PagoEntity> intentos;
+  final int idActual;
+
+  const _HistorialIntentosRevision({
+    required this.intentos,
+    required this.idActual,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final anteriores = intentos.where((p) => p.idPayment != idActual).toList();
+    if (anteriores.isEmpty) return const SizedBox.shrink();
+
+    return _Tarjeta(
+      key: const Key('historial_intentos_revision'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Comprobantes anteriores de este número',
+            style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          for (final item in anteriores)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        item.estaConfirmado
+                            ? Icons.check_circle_rounded
+                            : (item.estaRechazado ? Icons.cancel_rounded : Icons.schedule_rounded),
+                        size: 16,
+                        color: item.estaConfirmado
+                            ? AppColors.success
+                            : (item.estaRechazado ? AppColors.error : AppColors.warning),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Pago #${item.idPayment} · ${formatearMonedaMxn(item.totalAmount)} (${item.metodoPago.etiqueta})',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 22, top: 2),
+                      child: Text(
+                        'Motivo: ${item.rejectionReason}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );

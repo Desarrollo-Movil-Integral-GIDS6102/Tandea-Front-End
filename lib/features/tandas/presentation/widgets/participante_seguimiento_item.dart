@@ -144,6 +144,9 @@ class _FilaParticipante extends StatelessWidget {
     if (participante.isDeadNumber) {
       return 'Número Muerto · Fondo de respaldo';
     }
+    if (participante.exentoPorCobro) {
+      return 'Cobra este turno · Exento de pago';
+    }
     if (participante.cubiertoPorNumeroMuerto) {
       return participante.montoPagado > 0
           ? 'Cubierto por número muerto · ${formatearMonedaMxn(participante.montoPagado)}'
@@ -284,7 +287,31 @@ class _FilaParticipante extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (!esMuerto) ...[
-              ChipEstadoPago(estado: participante.estadoPago),
+              if (participante.exentoPorCobro)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.celebration_rounded, size: 14, color: AppColors.success),
+                      SizedBox(width: 4),
+                      Text(
+                        'Exento',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ChipEstadoPago(estado: participante.estadoPago),
               const SizedBox(height: 4),
             ],
             ChipEstadoTurno(

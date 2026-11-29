@@ -15,8 +15,10 @@ enum IndicadorPago {
 class TandaEntity extends Equatable {
   final String id;
   final String nombre;
+  final String? descripcion;
   final double monto;
   final int totalParticipantes;
+  final int? numRounds;
   final String periodo;
   final String estado;
   final String? inviteCode;
@@ -36,6 +38,13 @@ class TandaEntity extends Equatable {
   /// Número visible del turno del usuario (`number_value`).
   final int? numeroTurnoUsuario;
 
+  /// Número que se está cobrando actualmente en la tanda (`turnoVigenteNumero`).
+  final int? turnoVigenteNumero;
+  final int? turnoVigenteIdUser;
+
+  /// `true` si hoy es el turno de cobro de este usuario en esta tanda.
+  final bool exentoPorCobroUsuario;
+
   /// Números apartados de la tanda (solo viene en el detalle).
   final List<NumeroTanda> numeros;
 
@@ -52,6 +61,8 @@ class TandaEntity extends Equatable {
     required this.totalParticipantes,
     required this.periodo,
     required this.estado,
+    this.descripcion,
+    this.numRounds,
     this.inviteCode,
     this.startDate,
     this.endDate,
@@ -62,6 +73,9 @@ class TandaEntity extends Equatable {
     this.rolUsuario,
     this.idNumberUsuario,
     this.numeroTurnoUsuario,
+    this.turnoVigenteNumero,
+    this.turnoVigenteIdUser,
+    this.exentoPorCobroUsuario = false,
     this.numeros = const [],
     this.misNumeros = const [],
     this.numerosDisponibles,
@@ -69,6 +83,9 @@ class TandaEntity extends Equatable {
 
   bool get esPendiente => estado.toUpperCase() == 'PENDIENTE';
   bool get esActiva => estado.toUpperCase() == 'ACTIVA';
+  bool get esFinalizada => estado.toUpperCase() == 'FINALIZADA';
+  bool get esCancelada => estado.toUpperCase() == 'CANCELADA';
+  bool get puedeEditarDatos => esOrganizador && !esFinalizada && !esCancelada;
 
   /// tanda_type 2 = Sorteo: el sistema asigna los números al azar.
   bool get esSorteo => idTandaType == 2;
@@ -80,11 +97,16 @@ class TandaEntity extends Equatable {
   bool get tieneNumerosLibres => numerosDisponibles?.isNotEmpty ?? true;
   bool get aceptaNumeros => aceptaParticipantes && tieneNumerosLibres;
 
+  bool get esMiTurnoDeCobro =>
+      exentoPorCobroUsuario || misNumeros.any((n) => n.exentoPorCobro);
+
   TandaEntity copyWith({
     String? id,
     String? nombre,
+    String? descripcion,
     double? monto,
     int? totalParticipantes,
+    int? numRounds,
     String? periodo,
     String? estado,
     String? inviteCode,
@@ -96,12 +118,17 @@ class TandaEntity extends Equatable {
     String? rolUsuario,
     int? idNumberUsuario,
     int? numeroTurnoUsuario,
+    int? turnoVigenteNumero,
+    int? turnoVigenteIdUser,
+    bool? exentoPorCobroUsuario,
   }) {
     return TandaEntity(
       id: id ?? this.id,
       nombre: nombre ?? this.nombre,
+      descripcion: descripcion ?? this.descripcion,
       monto: monto ?? this.monto,
       totalParticipantes: totalParticipantes ?? this.totalParticipantes,
+      numRounds: numRounds ?? this.numRounds,
       periodo: periodo ?? this.periodo,
       estado: estado ?? this.estado,
       inviteCode: inviteCode ?? this.inviteCode,
@@ -114,6 +141,9 @@ class TandaEntity extends Equatable {
       rolUsuario: rolUsuario ?? this.rolUsuario,
       idNumberUsuario: idNumberUsuario ?? this.idNumberUsuario,
       numeroTurnoUsuario: numeroTurnoUsuario ?? this.numeroTurnoUsuario,
+      turnoVigenteNumero: turnoVigenteNumero ?? this.turnoVigenteNumero,
+      turnoVigenteIdUser: turnoVigenteIdUser ?? this.turnoVigenteIdUser,
+      exentoPorCobroUsuario: exentoPorCobroUsuario ?? this.exentoPorCobroUsuario,
       numeros: numeros,
       misNumeros: misNumeros,
       numerosDisponibles: numerosDisponibles,
@@ -124,8 +154,10 @@ class TandaEntity extends Equatable {
   List<Object?> get props => [
         id,
         nombre,
+        descripcion,
         monto,
         totalParticipantes,
+        numRounds,
         periodo,
         estado,
         inviteCode,
@@ -138,9 +170,11 @@ class TandaEntity extends Equatable {
         rolUsuario,
         idNumberUsuario,
         numeroTurnoUsuario,
+        turnoVigenteNumero,
+        turnoVigenteIdUser,
+        exentoPorCobroUsuario,
         numeros,
         misNumeros,
         numerosDisponibles,
       ];
 }
-

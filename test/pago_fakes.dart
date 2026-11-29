@@ -67,6 +67,15 @@ class FakePagoRepository implements PagoRepository {
   }
 
   @override
+  Future<Result<PagoEntity>> cancelarPagoParticipante(int idPayment, String motivo) {
+    rechazos.add((idPayment, motivo));
+    return Future.value(resultadoRevision);
+  }
+
+  @override
+  Future<Result<List<PagoEntity>>> obtenerHistorialNumero(int idNumber) async => const Success([]);
+
+  @override
   Future<Result<PagoEntity>> registrarPago(RegistrarPagoParams params) {
     llamadas.add(params);
     final completer = pendiente;

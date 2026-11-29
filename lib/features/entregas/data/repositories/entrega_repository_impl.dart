@@ -57,6 +57,35 @@ class EntregaRepositoryImpl implements EntregaRepository {
       );
 
   @override
+  Future<Result<EntregaEntity>> rechazar(int idPayout, String motivo) => _ejecutar(
+        () async => _entrega(
+          (await apiClient.patch<dynamic>(
+            '$_base/$idPayout/rechazar',
+            data: {'motivo': motivo.trim()},
+          ))
+              .data,
+        ),
+        'Error al rechazar la entrega',
+      );
+
+  @override
+  Future<Result<List<EntregaEntity>>> obtenerHistorialNumero(int idNumber) => _ejecutar(
+        () async {
+          final raw = (await apiClient.get<dynamic>('$_base/numero/$idNumber/historial')).data;
+          final List<dynamic> list;
+          if (raw is List<dynamic>) {
+            list = raw;
+          } else if (raw is Map<String, dynamic> && raw['data'] is List<dynamic>) {
+            list = raw['data'] as List<dynamic>;
+          } else {
+            list = <dynamic>[];
+          }
+          return list.whereType<Map<String, dynamic>>().map(EntregaEntity.fromJson).toList();
+        },
+        'Error al consultar el historial de entregas',
+      );
+
+  @override
   Future<Result<void>> reportarProblema(int idPayout, String motivo) => _ejecutar(
         () async {
           await apiClient.post<dynamic>('$_base/$idPayout/problema', data: {'motivo': motivo.trim()});

@@ -16,6 +16,8 @@ class PagoProvider extends ChangeNotifier {
 
   EstadoCarga _estado = EstadoCarga.inicial;
   List<PagoEntity> _pagos = const [];
+  List<PagoEntity> _historialNumero = const [];
+  bool _cargandoHistorial = false;
   String? _errorMessage;
 
   // Estado del formulario "Registrar pago" (AP-03 y AP-04)
@@ -35,6 +37,8 @@ class PagoProvider extends ChangeNotifier {
 
   EstadoCarga get estado => _estado;
   List<PagoEntity> get pagos => _pagos;
+  List<PagoEntity> get historialNumero => _historialNumero;
+  bool get cargandoHistorial => _cargandoHistorial;
   String? get errorMessage => _errorMessage;
 
   MetodoPago get metodoPago => _metodoPago;
@@ -158,6 +162,41 @@ class PagoProvider extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     notifyListeners();
+  }
+
+  Future<void> cargarHistorialNumero(int idNumber) async {
+    if (_cargandoHistorial) return;
+    _cargandoHistorial = true;
+    notifyListeners();
+
+    final result = await pagoRepository.obtenerHistorialNumero(idNumber);
+    result.when(
+      success: (items) => _historialNumero = items,
+      failure: (_) {},
+    );
+    _cargandoHistorial = false;
+    notifyListeners();
+  }
+
+  Future<bool> cancelarPagoParaReemplazar(int idPayment, String motivo) async {
+    _estado = EstadoCarga.cargando;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await pagoRepository.cancelarPagoParticipante(idPayment, motivo);
+    return result.when(
+      success: (_) {
+        _estado = EstadoCarga.exito;
+        notifyListeners();
+        return true;
+      },
+      failure: (failure) {
+        _errorMessage = mensajeErrorRegistro(failure);
+        _estado = EstadoCarga.error;
+        notifyListeners();
+        return false;
+      },
+    );
   }
 
   /// Registra el pago del turno [idNumber]. En transferencia y efectivo se envía el

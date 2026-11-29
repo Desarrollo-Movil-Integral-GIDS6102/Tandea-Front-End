@@ -132,6 +132,10 @@ class _CuerpoSeguimiento extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           const SliverToBoxAdapter(child: _ProgresoVuelta()),
+          if (provider.seguimiento?.turnoVigente != null)
+            SliverToBoxAdapter(
+              child: _DesgloseTurnoVigente(turno: provider.seguimiento!.turnoVigente!),
+            ),
           if (provider.seguimiento?.numeroMuerto != null)
             SliverToBoxAdapter(
               child: TarjetaNumeroMuertoSeguimiento(
@@ -304,7 +308,104 @@ class _ProgresoVuelta extends StatelessWidget {
   }
 }
 
-/// Mini tarjeta con cuántos participantes hay en cada estado de pago.
+class _DesgloseTurnoVigente extends StatelessWidget {
+  final TurnoVigenteSeguimiento turno;
+
+  const _DesgloseTurnoVigente({required this.turno});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('tarjeta_desglose_turno_vigente'),
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Cobro del turno #${turno.numeroTurno}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+              ),
+              Text(
+                formatearMonedaMxn(turno.montoAEntregar),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _LineaDesgloseTurno('Bolsa completa del turno', formatearMonedaMxn(turno.totalTurno)),
+          if (turno.numerosPropiosReceptor > 0)
+            _LineaDesgloseTurno(
+              'Números propios de quien cobra (${turno.numerosPropiosReceptor})',
+              '-${formatearMonedaMxn(turno.descuentoNumerosPropios)}',
+              esDescuento: true,
+            ),
+          if (turno.adeudosTurnosAnteriores > 0)
+            _LineaDesgloseTurno(
+              'Adeudos de turnos anteriores (${turno.adeudosTurnosAnteriores})',
+              '-${formatearMonedaMxn(turno.descuentoAdeudosAnteriores)}',
+              esDescuento: true,
+            ),
+          if (turno.cuotasNoConfirmadas > 0)
+            _LineaDesgloseTurno(
+              'Cuotas pendientes de confirmar (${turno.cuotasNoConfirmadas})',
+              '-${formatearMonedaMxn(turno.descuentoCuotasNoConfirmadas > 0 ? turno.descuentoCuotasNoConfirmadas : turno.descuento)}',
+              esDescuento: true,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LineaDesgloseTurno extends StatelessWidget {
+  final String etiqueta;
+  final String valor;
+  final bool esDescuento;
+
+  const _LineaDesgloseTurno(this.etiqueta, this.valor, {this.esDescuento = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              etiqueta,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+          ),
+          Text(
+            valor,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: esDescuento ? AppColors.error : AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 class _Contador extends StatelessWidget {
   final IconData icono;
   final int cantidad;

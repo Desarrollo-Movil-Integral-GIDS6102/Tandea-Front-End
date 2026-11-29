@@ -42,4 +42,12 @@ abstract class PagoRepository {
 
   /// `PATCH /pagos/:id/rechazar` con el [motivo] (5 a 500 caracteres).
   Future<Result<PagoEntity>> rechazarPago(int idPayment, String motivo);
+
+  /// `PATCH /pagos/:id/cancelar`: el participante anula su pago pendiente para subir un nuevo comprobante conservando historial.
+  Future<Result<PagoEntity>> cancelarPagoParticipante(int idPayment, String motivo) =>
+      rechazarPago(idPayment, motivo);
+
+  /// `GET /pagos/numero/:idNumber/historial`: historial completo de comprobantes del número.
+  Future<Result<List<PagoEntity>>> obtenerHistorialNumero(int idNumber) async =>
+      const Success([]);
 }

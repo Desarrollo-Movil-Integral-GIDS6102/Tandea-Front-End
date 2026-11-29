@@ -15,6 +15,7 @@ class RevisarPagoProvider extends ChangeNotifier {
 
   EstadoCarga _estado = EstadoCarga.inicial;
   PagoEntity? _pago;
+  List<PagoEntity> _historialNumero = const [];
   String? _errorMessage;
   AccionRevision _accion = AccionRevision.ninguna;
 
@@ -22,6 +23,7 @@ class RevisarPagoProvider extends ChangeNotifier {
 
   EstadoCarga get estado => _estado;
   PagoEntity? get pago => _pago;
+  List<PagoEntity> get historialNumero => _historialNumero;
   String? get errorMessage => _errorMessage;
   AccionRevision get accion => _accion;
 
@@ -38,13 +40,21 @@ class RevisarPagoProvider extends ChangeNotifier {
     notifyListeners();
 
     final result = await pagoRepository.obtenerPago(idPayment);
-    result.when(
-      success: (data) {
+    await result.when(
+      success: (data) async {
         _pago = data;
         _estado = EstadoCarga.exito;
         notifyListeners();
+        final hist = await pagoRepository.obtenerHistorialNumero(data.idNumber);
+        hist.when(
+          success: (items) {
+            _historialNumero = items;
+            notifyListeners();
+          },
+          failure: (_) {},
+        );
       },
-      failure: (failure) {
+      failure: (failure) async {
         _errorMessage = mensajeError(failure);
         _estado = EstadoCarga.error;
         notifyListeners();

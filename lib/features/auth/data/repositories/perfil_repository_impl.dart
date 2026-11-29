@@ -104,6 +104,19 @@ class PerfilRepositoryImpl implements PerfilRepository {
       );
 
   @override
+  Future<Result<EstadoEliminacionCuenta>> verificarEliminacionCuenta() => _ejecutar(
+        () async {
+          final raw = (await apiClient.get<dynamic>(ApiConstants.perfilEliminableEndpoint)).data;
+          final map = _mapa(raw);
+          final data = map['data'] is Map<String, dynamic>
+              ? map['data'] as Map<String, dynamic>
+              : map;
+          return EstadoEliminacionCuenta.fromJson(data);
+        },
+        'Error al verificar estado de tus tandas',
+      );
+
+  @override
   Future<Result<String>> eliminarCuenta(String password) => _ejecutar(
         () async => _mensaje(
           (await apiClient.delete<dynamic>(

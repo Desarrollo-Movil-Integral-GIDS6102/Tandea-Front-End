@@ -11,12 +11,14 @@ class EntregaProvider extends ChangeNotifier {
   EntregaProvider({required this.entregaRepository});
 
   EntregaEntity? _entrega;
+  List<EntregaEntity> _historialNumero = const [];
   ComprobanteArchivo? _evidencia;
   bool _cargando = false;
   bool _enviando = false;
   String? _errorMessage;
 
   EntregaEntity? get entrega => _entrega;
+  List<EntregaEntity> get historialNumero => _historialNumero;
   ComprobanteArchivo? get evidencia => _evidencia;
   bool get cargando => _cargando;
   bool get enviando => _enviando;
@@ -33,12 +35,29 @@ class EntregaProvider extends ChangeNotifier {
     notifyListeners();
 
     final result = await entregaRepository.obtener(idPayout);
-    result.when(
-      success: (data) => _entrega = data,
-      failure: (failure) => _errorMessage = failure.message,
+    await result.when(
+      success: (data) async {
+        _entrega = data;
+        if (data.idNumber != null) {
+          final hist = await entregaRepository.obtenerHistorialNumero(data.idNumber!);
+          hist.when(success: (items) => _historialNumero = items, failure: (_) {});
+        }
+      },
+      failure: (failure) async => _errorMessage = failure.message,
     );
     _cargando = false;
     notifyListeners();
+  }
+
+  Future<void> cargarHistorialNumero(int idNumber) async {
+    final hist = await entregaRepository.obtenerHistorialNumero(idNumber);
+    hist.when(
+      success: (items) {
+        _historialNumero = items;
+        notifyListeners();
+      },
+      failure: (_) {},
+    );
   }
 
   Future<bool> registrar({
@@ -57,6 +76,9 @@ class EntregaProvider extends ChangeNotifier {
   }
 
   Future<bool> confirmar(int idPayout) => _enviar(() => entregaRepository.confirmar(idPayout));
+
+  Future<bool> rechazar(int idPayout, String motivo) =>
+      _enviar(() => entregaRepository.rechazar(idPayout, motivo));
 
   Future<bool> reportarProblema(int idPayout, String motivo) =>
       _enviar(() => entregaRepository.reportarProblema(idPayout, motivo));

@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 /// Estado de pago de un participante en la vuelta actual de la tanda.
 enum EstadoPagoSeguimiento {
-  /// Pago confirmado (`CONFIRMADO` en el backend).
+  /// Pago confirmado (`CONFIRMADO` en el backend) o turno exento por cobro (`EXENTO`).
   pagado,
 
   /// Aún no paga o su pago espera confirmación, dentro del plazo.
@@ -11,12 +11,13 @@ enum EstadoPagoSeguimiento {
   /// No ha pagado y ya venció el plazo (fecha límite + días de gracia).
   atrasado;
 
-  /// Acepta tanto el estado del panel (`PAGADO`, `PENDIENTE`, `ATRASADO`)
+  /// Acepta tanto el estado del panel (`PAGADO`, `PENDIENTE`, `ATRASADO`, `EXENTO`)
   /// como el del pago (`CONFIRMADO`, `RECHAZADO`). Cualquier otro valor es pendiente.
   static EstadoPagoSeguimiento fromValor(String? valor) {
     switch (valor?.trim().toUpperCase()) {
       case 'PAGADO':
       case 'CONFIRMADO':
+      case 'EXENTO':
         return EstadoPagoSeguimiento.pagado;
       case 'ATRASADO':
       case 'VENCIDO':
@@ -34,10 +35,7 @@ enum EstadoPagoSeguimiento {
       };
 }
 
-/// Estado del turno en el panel de seguimiento (AP-10):
-///  - `alDia`: turno al corriente (`PENDIENTE`, `ENTREGA_PENDIENTE_CONFIRMACION`, `ENTREGADO`, `AL_DIA`).
-///  - `enRiesgo`: faltan pagos tras la gracia y no hay número muerto disponible (`EN_RIESGO`).
-///  - `cubierto`: la cuota vencida fue cubierta por el número muerto (`cubiertoPorNumeroMuerto: true` o `CUBIERTO`).
+/// Estado del turno en el panel de seguimiento (AP-10).
 enum EstadoTurnoSeguimiento {
   alDia,
   enRiesgo,
@@ -77,6 +75,7 @@ class ParticipanteSeguimiento extends Equatable {
   final int numeroTurno;
   final String nombre;
   final bool isDeadNumber;
+  final bool exentoPorCobro;
   final EstadoPagoSeguimiento estadoPago;
 
   /// Estado del turno en backend (`PENDIENTE`, `EN_RIESGO`, `ENTREGA_PENDIENTE_CONFIRMACION`, `ENTREGADO`).
@@ -91,6 +90,8 @@ class ParticipanteSeguimiento extends Equatable {
   /// Monto pagado en la vuelta; 0 si no hay pago.
   final double montoPagado;
   final DateTime? fechaPago;
+  final int? idUltimoPagoRechazado;
+  final String? motivoRechazoPago;
 
   const ParticipanteSeguimiento({
     required this.idNumber,
@@ -98,11 +99,14 @@ class ParticipanteSeguimiento extends Equatable {
     required this.nombre,
     required this.estadoPago,
     this.isDeadNumber = false,
+    this.exentoPorCobro = false,
     this.estadoTurno = 'PENDIENTE',
     this.cubiertoPorNumeroMuerto = false,
     this.idPayment,
     this.montoPagado = 0,
     this.fechaPago,
+    this.idUltimoPagoRechazado,
+    this.motivoRechazoPago,
   });
 
   /// Chip de estado del turno (`Al día`, `En riesgo` o `Cubierto`).
@@ -117,12 +121,15 @@ class ParticipanteSeguimiento extends Equatable {
         numeroTurno,
         nombre,
         isDeadNumber,
+        exentoPorCobro,
         estadoPago,
         estadoTurno,
         cubiertoPorNumeroMuerto,
         idPayment,
         montoPagado,
         fechaPago,
+        idUltimoPagoRechazado,
+        motivoRechazoPago,
       ];
 }
 
@@ -161,7 +168,8 @@ class NumeroMuertoSeguimiento extends Equatable {
 
 /// El turno que se está cobrando y cuánto se le entregaría hoy a su dueño (AP-10).
 ///
-/// El backend descuenta del total del turno las cuotas que no están confirmadas.
+/// El backend descuenta del total del turno los números propios de quien cobra,
+/// sus adeudos de turnos anteriores y las cuotas no confirmadas de otros participantes.
 class TurnoVigenteSeguimiento extends Equatable {
   final int idNumber;
   final int numeroTurno;
@@ -172,12 +180,17 @@ class TurnoVigenteSeguimiento extends Equatable {
   /// Lo que se juntaría si todos hubieran pagado.
   final double totalTurno;
 
-  /// Lo que se descuenta por las cuotas no confirmadas.
+  /// Lo que se descuenta en total.
   final double descuento;
 
   /// Lo que realmente se entrega: es el monto que el backend exige al registrar la entrega.
   final double montoAEntregar;
   final int cuotasNoConfirmadas;
+  final int numerosPropiosReceptor;
+  final double descuentoNumerosPropios;
+  final int adeudosTurnosAnteriores;
+  final double descuentoAdeudosAnteriores;
+  final double descuentoCuotasNoConfirmadas;
 
   /// true si la entrega no se puede registrar hasta regularizar los pagos que faltan.
   final bool bloqueado;
@@ -190,6 +203,11 @@ class TurnoVigenteSeguimiento extends Equatable {
     this.estadoTurno = 'PENDIENTE',
     this.descuento = 0,
     this.cuotasNoConfirmadas = 0,
+    this.numerosPropiosReceptor = 0,
+    this.descuentoNumerosPropios = 0,
+    this.adeudosTurnosAnteriores = 0,
+    this.descuentoAdeudosAnteriores = 0,
+    this.descuentoCuotasNoConfirmadas = 0,
     this.bloqueado = false,
   });
 
@@ -213,6 +231,11 @@ class TurnoVigenteSeguimiento extends Equatable {
         descuento,
         montoAEntregar,
         cuotasNoConfirmadas,
+        numerosPropiosReceptor,
+        descuentoNumerosPropios,
+        adeudosTurnosAnteriores,
+        descuentoAdeudosAnteriores,
+        descuentoCuotasNoConfirmadas,
         bloqueado,
       ];
 }
@@ -248,7 +271,7 @@ class SeguimientoTanda extends Equatable {
 
   int get totalPagados => contar(EstadoPagoSeguimiento.pagado);
 
-  /// Fracción (0..1) de pagos confirmados sobre el total de turnos de la vuelta.
+  /// Fracción (0..1) de pagos confirmados (incluidos exentos por cobro) sobre el total de turnos de la vuelta.
   double get progreso => participantes.isEmpty ? 0 : totalPagados / participantes.length;
 
   @override

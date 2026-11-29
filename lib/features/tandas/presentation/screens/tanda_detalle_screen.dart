@@ -29,7 +29,12 @@ class TandaDetalleScreen extends StatelessWidget {
     if (context.mounted) await _recargar(context);
   }
 
-  Future<void> _pagar(BuildContext context, TandaEntity tanda, NumeroTanda numero) async {
+  Future<void> _pagar(
+    BuildContext context,
+    TandaEntity tanda,
+    NumeroTanda numero, {
+    int? idPagoPendienteReemplazo,
+  }) async {
     await context.push(
       RouteNames.registrarPago,
       extra: RegistrarPagoArgs(
@@ -38,21 +43,53 @@ class TandaDetalleScreen extends StatelessWidget {
         cuota: tanda.monto,
         numeroTurno: numero.numberValue,
         vuelta: numero.roundNumber,
+        idPagoPendienteReemplazo: idPagoPendienteReemplazo,
+        motivoRechazoPrevio: numero.pagoRechazado ? numero.motivoRechazoPago : null,
       ),
     );
     if (context.mounted) await _recargar(context);
   }
 
-  Future<void> _confirmarRecepcion(BuildContext context, NumeroTanda numero) async {
-    await context.push(RouteNames.entregaDetalle(numero.idPayout!));
+  Future<void> _confirmarRecepcion(
+    BuildContext context,
+    NumeroTanda numero, {
+    bool vistaOrganizador = false,
+  }) async {
+    await context.push(
+      RouteNames.entregaDetalle(numero.idPayout!),
+      extra: vistaOrganizador,
+    );
     if (context.mounted) await _recargar(context);
+  }
+
+  Future<void> _editarTanda(BuildContext context, TandaEntity tanda) async {
+    final resultado = await showModalBottomSheet<({String nombre, String descripcion})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _EditarTandaSheet(tanda: tanda),
+    );
+    if (resultado == null || !context.mounted) return;
+
+    final provider = context.read<TandaDetalleProvider>();
+    final ok = await provider.editarDetalles(
+      nombre: resultado.nombre,
+      descripcion: resultado.descripcion,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        ok
+            ? 'Cambios guardados correctamente'
+            : (provider.errorMessage ?? 'No se pudieron guardar los cambios'),
+      ),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+    ));
   }
 
   Future<void> _registrarEntrega(BuildContext context, TandaEntity tanda, NumeroTanda numero) async {
     final totalCompleto = tanda.monto * tanda.totalParticipantes;
 
-    // El backend descuenta las cuotas no confirmadas: se le pregunta cuánto se entrega hoy.
-    // Si el seguimiento no responde, se ofrece el total y el backend valida al enviar.
     final seguimiento = await context.read<TandaDetalleProvider>().tandasRepository.getSeguimiento(idTanda);
     final turno = seguimiento.when(
       success: (s) => s.turnoVigente?.idNumber == numero.idNumber ? s.turnoVigente : null,
@@ -69,6 +106,11 @@ class TandaDetalleScreen extends StatelessWidget {
         total: turno?.montoAEntregar ?? totalCompleto,
         totalTurno: turno?.totalTurno ?? totalCompleto,
         cuotasNoConfirmadas: turno?.cuotasNoConfirmadas ?? 0,
+        numerosPropiosReceptor: turno?.numerosPropiosReceptor ?? 0,
+        descuentoNumerosPropios: turno?.descuentoNumerosPropios ?? 0,
+        adeudosTurnosAnteriores: turno?.adeudosTurnosAnteriores ?? 0,
+        descuentoAdeudosAnteriores: turno?.descuentoAdeudosAnteriores ?? 0,
+        motivoRechazoPrevio: numero.tieneEntregaRechazada ? numero.motivoRechazoEntrega : null,
         motivoBloqueo: turno?.motivoBloqueo,
       ),
     );
@@ -108,6 +150,13 @@ class TandaDetalleScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(tanda?.nombre ?? 'Detalle de la tanda'),
         actions: [
+          if (tanda != null && tanda.puedeEditarDatos)
+            IconButton(
+              key: const Key('btn_editar_tanda'),
+              tooltip: 'Editar nombre y descripción',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: provider.editando ? null : () => _editarTanda(context, tanda),
+            ),
           if (tanda != null && tanda.esOrganizador && (tanda.inviteCode?.isNotEmpty ?? false))
             IconButton(
               key: const Key('btn_detalle_compartir'),
@@ -172,6 +221,12 @@ class TandaDetalleScreen extends StatelessWidget {
                     _MisNumeros(
                       tanda: tanda,
                       onPagar: (n) => _pagar(context, tanda, n),
+                      onReemplazarComprobante: (n) => _pagar(
+                        context,
+                        tanda,
+                        n,
+                        idPagoPendienteReemplazo: n.idPayment,
+                      ),
                       onConfirmarRecepcion: (n) => _confirmarRecepcion(context, n),
                     ),
                     if (tanda.aceptaNumeros) ...[
@@ -198,6 +253,8 @@ class TandaDetalleScreen extends StatelessWidget {
                       _TurnoVigente(
                         tanda: tanda,
                         onRegistrar: (n) => _registrarEntrega(context, tanda, n),
+                        onVerEntregaEnviada: (n) =>
+                            _confirmarRecepcion(context, n, vistaOrganizador: true),
                       ),
                     ],
                     if (tanda.esOrganizador) ...[
@@ -623,6 +680,14 @@ class _Resumen extends StatelessWidget {
               ],
             ),
             const Divider(height: 24),
+            if (tanda.descripcion != null && tanda.descripcion!.trim().isNotEmpty) ...[
+              Text(
+                tanda.descripcion!.trim(),
+                key: const Key('detalle_descripcion'),
+                style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondaryLight),
+              ),
+              const SizedBox(height: 10),
+            ],
             _Fila('Cuota por número', formatearMonedaMxn(tanda.monto)),
             _Fila('Periodicidad', tanda.periodo.toUpperCase()),
             _Fila('Números', '${tanda.totalParticipantes}'),
@@ -664,29 +729,78 @@ class _AvisoEstado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool esCobroUsuario = tanda.esActiva && tanda.esMiTurnoDeCobro;
+    final bool tieneRechazo = tanda.esActiva && tanda.misNumeros.any((n) => n.pagoRechazado);
+    final bool tieneEntregaPorConfirmar =
+        tanda.esActiva && tanda.misNumeros.any((n) => n.entregaPorConfirmar);
+
+    final String titulo;
     final String texto;
-    if (tanda.esActiva) {
+    final Color color;
+    final IconData icono;
+
+    if (tieneEntregaPorConfirmar) {
+      titulo = '¡El organizador ya envió tu dinero!';
+      texto = 'Revisa el comprobante abajo y confirma que lo recibiste (o recházalo si hay algún error).';
+      color = AppColors.success;
+      icono = Icons.celebration_rounded;
+    } else if (esCobroUsuario) {
+      titulo = '¡Es tu turno de cobrar!';
+      texto =
+          'En este turno tus números están exentos de pago: se descuentan automáticamente del dinero que recibes.';
+      color = AppColors.success;
+      icono = Icons.celebration_rounded;
+    } else if (tieneRechazo) {
+      titulo = 'Revisa tu comprobante';
+      texto =
+          'Un comprobante fue rechazado. Puedes subir uno nuevo abajo conservando el historial.';
+      color = AppColors.error;
+      icono = Icons.error_outline_rounded;
+    } else if (tanda.esActiva) {
+      titulo = 'Tanda en curso';
       texto = 'La tanda está en curso. Ya puedes registrar los pagos de tus números.';
+      color = AppColors.primary;
+      icono = Icons.info_outline_rounded;
     } else if (tanda.esPendiente) {
       final libres = tanda.numerosDisponibles?.length ?? 0;
+      titulo = libres > 0 ? 'Esperando participantes' : 'Lista para iniciar';
       texto = 'La tanda aún no inicia${libres > 0 ? ' (quedan $libres números libres)' : ''}. '
           'Los pagos se habilitan cuando el organizador la inicie.';
+      color = AppColors.warning;
+      icono = Icons.schedule_rounded;
     } else {
+      titulo = 'Tanda ${tanda.estado.toLowerCase()}';
       texto = 'Esta tanda está ${tanda.estado.toLowerCase()}.';
+      color = AppColors.textSecondary;
+      icono = Icons.check_circle_outline_rounded;
     }
 
     return Container(
       key: const Key('detalle_aviso_estado'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        color: color.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline_rounded, color: AppColors.primary),
+          Icon(icono, color: color),
           const SizedBox(width: 10),
-          Expanded(child: Text(texto)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titulo,
+                  style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 14),
+                ),
+                const SizedBox(height: 3),
+                Text(texto, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -696,11 +810,13 @@ class _AvisoEstado extends StatelessWidget {
 class _MisNumeros extends StatelessWidget {
   final TandaEntity tanda;
   final ValueChanged<NumeroTanda> onPagar;
+  final ValueChanged<NumeroTanda> onReemplazarComprobante;
   final ValueChanged<NumeroTanda> onConfirmarRecepcion;
 
   const _MisNumeros({
     required this.tanda,
     required this.onPagar,
+    required this.onReemplazarComprobante,
     required this.onConfirmarRecepcion,
   });
 
@@ -723,38 +839,87 @@ class _MisNumeros extends StatelessWidget {
           for (final n in tanda.misNumeros)
             Card(
               key: Key('mi_numero_${n.numberValue}'),
+              margin: const EdgeInsets.only(bottom: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: n.exentoPorCobro ? AppColors.success : AppColors.primary,
                       child: Text(
                         '${n.numberValue}',
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    title: Text('Número #${n.numberValue}'),
+                    title: Text('Número #${n.numberValue}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                      n.pagoEnRevision
-                          ? 'Ya pagaste. Tu pago está siendo analizado por el organizador.'
-                          : n.pagoConfirmado
-                              ? 'El organizador confirmó tu pago.'
-                              : 'Vuelta ${n.roundNumber}',
+                      n.exentoPorCobro
+                          ? 'Hoy te toca cobrar: no pagas este turno (se descuenta de tu cobro).'
+                          : n.pagoEnRevision
+                              ? 'Ya pagaste. Tu pago está siendo analizado por el organizador.'
+                              : n.pagoConfirmado
+                                  ? 'El organizador confirmó tu pago.'
+                                  : n.pagoRechazado
+                                      ? 'Comprobante rechazado. Sube uno nuevo para regularizar.'
+                                      : 'Vuelta ${n.roundNumber}',
                     ),
-                    trailing: n.estadoPago != null
+                    trailing: n.exentoPorCobro
                         ? Chip(
-                            key: Key('estado_pago_numero_${n.numberValue}'),
-                            label: Text(n.pagoConfirmado ? 'Pagado' : 'En revisión'),
+                            key: Key('chip_exento_numero_${n.numberValue}'),
+                            backgroundColor: const Color(0xFFECFDF5),
+                            side: const BorderSide(color: Color(0xFF6EE7B7)),
+                            label: const Text(
+                              'Exento',
+                              style: TextStyle(
+                                color: Color(0xFF047857),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             visualDensity: VisualDensity.compact,
                           )
-                        : ElevatedButton(
-                            key: Key('btn_pagar_numero_${n.numberValue}'),
-                            // Pagar solo cuando el organizador ya inició la tanda
-                            onPressed: tanda.esActiva ? () => onPagar(n) : null,
-                            child: const Text('Pagar'),
-                          ),
+                        : (n.pagoConfirmado || n.pagoEnRevision)
+                            ? Chip(
+                                key: Key('estado_pago_numero_${n.numberValue}'),
+                                label: Text(n.pagoConfirmado ? 'Pagado' : 'En revisión'),
+                                visualDensity: VisualDensity.compact,
+                              )
+                            : ElevatedButton(
+                                key: Key('btn_pagar_numero_${n.numberValue}'),
+                                onPressed: tanda.esActiva ? () => onPagar(n) : null,
+                                child: Text(n.pagoRechazado ? 'Subir nuevo' : 'Pagar'),
+                              ),
                   ),
+                  if (n.pagoRechazado && (n.motivoRechazoPago?.isNotEmpty ?? false))
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Motivo del rechazo: ${n.motivoRechazoPago}',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+                      ),
+                    ),
+                  if (n.pagoEnRevision && n.idPayment != null && tanda.esActiva)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: Key('btn_cambiar_comprobante_${n.numberValue}'),
+                          onPressed: () => onReemplazarComprobante(n),
+                          icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                          label: const Text('Cambiar comprobante (conserva historial)'),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (n.entregaPorConfirmar && n.idPayout != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -777,12 +942,17 @@ class _MisNumeros extends StatelessWidget {
   }
 }
 
-/// Muestra al organizador a quién le toca cobrar y le permite registrar la entrega.
+/// Muestra al organizador a quién le toca cobrar y le permite registrar o reemplazar la entrega.
 class _TurnoVigente extends StatelessWidget {
   final TandaEntity tanda;
   final ValueChanged<NumeroTanda> onRegistrar;
+  final ValueChanged<NumeroTanda> onVerEntregaEnviada;
 
-  const _TurnoVigente({required this.tanda, required this.onRegistrar});
+  const _TurnoVigente({
+    required this.tanda,
+    required this.onRegistrar,
+    required this.onVerEntregaEnviada,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -792,17 +962,56 @@ class _TurnoVigente extends StatelessWidget {
     final turno = abiertos.first;
 
     if (turno.entregaPorConfirmar) {
-      return Text(
-        'Entrega del número #${turno.numberValue} registrada. Falta que la confirme.',
-        key: const Key('turno_esperando_confirmacion'),
-        style: const TextStyle(color: AppColors.textSecondaryLight),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Entrega del número #${turno.numberValue} registrada. Falta que la confirme.',
+            key: const Key('turno_esperando_confirmacion'),
+            style: const TextStyle(color: AppColors.textSecondaryLight),
+          ),
+          if (turno.idPayout != null) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('btn_ver_entrega_enviada'),
+              onPressed: () => onVerEntregaEnviada(turno),
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Ver o reemplazar comprobante de entrega'),
+            ),
+          ],
+        ],
       );
     }
-    return ElevatedButton.icon(
-      key: const Key('btn_registrar_entrega'),
-      onPressed: () => onRegistrar(turno),
-      icon: const Icon(Icons.payments_outlined),
-      label: Text('Registrar entrega del turno #${turno.numberValue}'),
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (turno.tieneEntregaRechazada) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+            ),
+            child: Text(
+              'La entrega anterior del turno #${turno.numberValue} fue rechazada: ${turno.motivoRechazoEntrega}',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+            ),
+          ),
+        ],
+        ElevatedButton.icon(
+          key: const Key('btn_registrar_entrega'),
+          onPressed: () => onRegistrar(turno),
+          icon: const Icon(Icons.payments_outlined),
+          label: Text(
+            turno.tieneEntregaRechazada
+                ? 'Subir nuevo comprobante del turno #${turno.numberValue}'
+                : 'Registrar entrega del turno #${turno.numberValue}',
+          ),
+        ),
+      ],
     );
   }
 }
@@ -877,12 +1086,150 @@ class _TablaNumeros extends StatelessWidget {
               final n => n.userName ?? 'Apartado',
             }),
             trailing: switch (porNumero[valor]) {
+              final n? when n.exentoPorCobro => const Text(
+                  'Exento',
+                  style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w600),
+                ),
               final n? when n.pagoConfirmado => const Text('Pagado'),
               final n? when n.pagoEnRevision => const Text('En revisión'),
               _ => null,
             },
           ),
       ],
+    );
+  }
+}
+
+/// Hoja modal para editar únicamente Nombre y Descripción de la tanda;
+/// los campos financieros y estructurales aparecen protegidos con candado.
+class _EditarTandaSheet extends StatefulWidget {
+  final TandaEntity tanda;
+
+  const _EditarTandaSheet({required this.tanda});
+
+  @override
+  State<_EditarTandaSheet> createState() => _EditarTandaSheetState();
+}
+
+class _EditarTandaSheetState extends State<_EditarTandaSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final _nombre = TextEditingController(text: widget.tanda.nombre);
+  late final _descripcion = TextEditingController(text: widget.tanda.descripcion ?? '');
+
+  @override
+  void dispose() {
+    _nombre.dispose();
+    _descripcion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + inset),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Editar datos de la tanda',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Solo puedes modificar el nombre y la descripción. Las reglas financieras están protegidas.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                key: const Key('campo_editar_tanda_nombre'),
+                controller: _nombre,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Nombre de la tanda'),
+                validator: (v) {
+                  final limpio = v?.trim() ?? '';
+                  if (limpio.length < 3) return 'Escribe al menos 3 caracteres';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                key: const Key('campo_editar_tanda_descripcion'),
+                controller: _descripcion,
+                maxLines: 3,
+                maxLength: 500,
+                decoration: const InputDecoration(
+                  labelText: 'Descripción o notas (opcional)',
+                  hintText: 'Ej. Pagos los días 1 y 16 por transferencia',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLight,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.textSecondary),
+                        SizedBox(width: 6),
+                        Text(
+                          'Datos protegidos (no editables)',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Cuota: ${formatearMonedaMxn(widget.tanda.monto)} · '
+                      'Números: ${widget.tanda.totalParticipantes} · '
+                      'Periodicidad: ${widget.tanda.periodo} · '
+                      'Número muerto: ${widget.tanda.hasDeadNumber == true ? 'Sí' : 'No'}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton(
+                key: const Key('btn_guardar_edicion_tanda'),
+                onPressed: () {
+                  if (!(_formKey.currentState?.validate() ?? false)) return;
+                  Navigator.pop(
+                    context,
+                    (nombre: _nombre.text.trim(), descripcion: _descripcion.text.trim()),
+                  );
+                },
+                child: const Text('Guardar cambios'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

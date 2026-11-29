@@ -22,6 +22,7 @@ class MovimientoHistorial extends Equatable {
   final TipoMovimiento tipo;
   final int id;
   final int numero;
+  final int? turnNumber;
 
   /// Participante dueño del número; null si no hay usuario asignado.
   final String? nombre;
@@ -31,6 +32,8 @@ class MovimientoHistorial extends Equatable {
 
   /// `PENDIENTE`, `CONFIRMADO` o `RECHAZADO`.
   final String estado;
+  final String? motivoRechazo;
+  final String? evidenciaUrl;
   final DateTime? fecha;
 
   const MovimientoHistorial({
@@ -39,9 +42,12 @@ class MovimientoHistorial extends Equatable {
     required this.numero,
     required this.monto,
     required this.estado,
+    this.turnNumber,
     this.nombre,
     this.transferAmount = 0,
     this.cashAmount = 0,
+    this.motivoRechazo,
+    this.evidenciaUrl,
     this.fecha,
   });
 
@@ -62,7 +68,20 @@ class MovimientoHistorial extends Equatable {
   }
 
   @override
-  List<Object?> get props => [tipo, id, numero, nombre, monto, transferAmount, cashAmount, estado, fecha];
+  List<Object?> get props => [
+        tipo,
+        id,
+        numero,
+        turnNumber,
+        nombre,
+        monto,
+        transferAmount,
+        cashAmount,
+        estado,
+        motivoRechazo,
+        evidenciaUrl,
+        fecha,
+      ];
 }
 
 /// Una página de `GET /tandas/:id/historial`.

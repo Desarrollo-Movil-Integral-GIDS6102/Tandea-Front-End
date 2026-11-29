@@ -55,6 +55,28 @@ class PagoRepositoryImpl implements PagoRepository {
   Future<Result<PagoEntity>> rechazarPago(int idPayment, String motivo) =>
       _ejecutar(() => remoteDataSource.rechazarPago(idPayment, motivo), 'Error al rechazar el pago');
 
+  @override
+  Future<Result<PagoEntity>> cancelarPagoParticipante(int idPayment, String motivo) =>
+      _ejecutar(
+        () => remoteDataSource.cancelarPagoParticipante(idPayment, motivo),
+        'Error al reemplazar el comprobante',
+      );
+
+  @override
+  Future<Result<List<PagoEntity>>> obtenerHistorialNumero(int idNumber) async {
+    try {
+      return Success(await remoteDataSource.obtenerHistorialNumero(idNumber));
+    } on UnauthorizedException catch (e) {
+      return Error(UnauthorizedFailure(e.message));
+    } on NetworkException catch (e) {
+      return Error(NetworkFailure(e.message));
+    } on ServerException catch (e) {
+      return Error(ServerFailure(e.message, statusCode: e.statusCode));
+    } catch (e) {
+      return Error(ServerFailure('Error al consultar el historial de comprobantes: $e'));
+    }
+  }
+
   Future<Result<PagoEntity>> _ejecutar(Future<PagoEntity> Function() accion, String mensaje) async {
     try {
       return Success(await accion());

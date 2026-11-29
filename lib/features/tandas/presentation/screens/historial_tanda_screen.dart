@@ -5,10 +5,8 @@ import 'package:tandea/core/utils/formato_moneda.dart';
 import 'package:tandea/features/tandas/domain/entities/movimiento_historial.dart';
 import 'package:tandea/features/tandas/presentation/providers/historial_tanda_provider.dart';
 
-/// Historial de pagos y cobros dentro de la tanda (AP-09), con scroll infinito.
-///
-/// El organizador ve todos los movimientos; un participante solo los suyos
-/// (lo decide el backend).
+/// Historial de pagos y cobros dentro de la tanda (AP-09), con scroll infinito,
+/// motivos de rechazo y visor de comprobantes.
 class HistorialTandaScreen extends StatefulWidget {
   final String idTanda;
   final String? nombreTanda;
@@ -20,9 +18,7 @@ class HistorialTandaScreen extends StatefulWidget {
 }
 
 class _HistorialTandaScreenState extends State<HistorialTandaScreen> {
-  /// Distancia al final de la lista a la que se pide la siguiente página.
   static const double _umbralCargaPx = 300;
-
   final ScrollController _scroll = ScrollController();
 
   @override
@@ -119,12 +115,43 @@ class _MovimientoItem extends StatelessWidget {
 
   const _MovimientoItem({required this.movimiento});
 
+  void _abrirComprobante(BuildContext context, String url) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text('${movimiento.tipo.etiqueta} · Número #${movimiento.numero}'),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 5,
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Text(
+                  'No se pudo cargar la imagen',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final esCobro = movimiento.tipo == TipoMovimiento.cobro;
     final colorTipo = esCobro ? AppColors.info : AppColors.primary;
     final detalle = [
       if (movimiento.nombre != null && movimiento.nombre!.isNotEmpty) movimiento.nombre!,
+      if (!esCobro && movimiento.turnNumber != null) 'Turno #${movimiento.turnNumber}',
       if (movimiento.fecha != null) _formatearFecha(movimiento.fecha!),
       if (!esCobro) movimiento.metodo,
     ].join(' · ');
@@ -134,34 +161,73 @@ class _MovimientoItem extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.border),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: movimiento.esRechazado
+              ? AppColors.error.withValues(alpha: 0.35)
+              : AppColors.border,
+        ),
       ),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: colorTipo.withValues(alpha: 0.12),
-          child: Icon(
-            esCobro ? Icons.account_balance_wallet_outlined : Icons.payments_outlined,
-            color: colorTipo,
-          ),
-        ),
-        title: Text(
-          '${movimiento.tipo.etiqueta} · Número ${movimiento.numero}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: detalle.isEmpty ? null : Text(detalle),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              formatearMonedaMxn(movimiento.monto),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: colorTipo.withValues(alpha: 0.12),
+              child: Icon(
+                esCobro ? Icons.account_balance_wallet_outlined : Icons.payments_outlined,
+                color: colorTipo,
+              ),
+            ),
+            title: Text(
+              '${movimiento.tipo.etiqueta} · Número ${movimiento.numero}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
-            _EstadoChip(movimiento: movimiento),
-          ],
-        ),
+            subtitle: detalle.isEmpty ? null : Text(detalle),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatearMonedaMxn(movimiento.monto),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                _EstadoChip(movimiento: movimiento),
+              ],
+            ),
+          ),
+          if (movimiento.motivoRechazo != null && movimiento.motivoRechazo!.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'Motivo: ${movimiento.motivoRechazo}',
+                style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+              ),
+            ),
+          if (movimiento.evidenciaUrl != null && movimiento.evidenciaUrl!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _abrirComprobante(context, movimiento.evidenciaUrl!),
+                  icon: const Icon(Icons.receipt_outlined, size: 16),
+                  label: const Text('Ver comprobante', style: TextStyle(fontSize: 12.5)),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -199,7 +265,6 @@ class _EstadoChip extends StatelessWidget {
   }
 }
 
-/// Último elemento de la lista: cargando la siguiente página o reintentar.
 class _PieLista extends StatelessWidget {
   final HistorialTandaProvider provider;
 

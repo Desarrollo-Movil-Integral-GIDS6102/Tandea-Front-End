@@ -18,6 +18,14 @@ abstract class TandasRepository {
 
   /// Pasa la tanda de PENDIENTE a ACTIVA (solo organizador).
   Future<Result<TandaEntity>> iniciarTanda(String id);
+
+  /// Actualiza únicamente datos informativos no sensibles (nombre y descripción).
+  Future<Result<TandaEntity>> actualizarTanda(
+    String id, {
+    required String nombre,
+    String? descripcion,
+  }) =>
+      getTandaById(id);
 }
 
 

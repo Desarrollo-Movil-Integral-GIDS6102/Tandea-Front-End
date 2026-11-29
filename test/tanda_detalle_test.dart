@@ -33,6 +33,16 @@ class _FakeRepo implements TandasRepository {
   }
 
   @override
+  Future<Result<TandaEntity>> actualizarTanda(
+    String id, {
+    required String nombre,
+    String? descripcion,
+  }) async {
+    tanda = tanda.copyWith(nombre: nombre, descripcion: descripcion);
+    return Success(tanda);
+  }
+
+  @override
   Future<Result<List<TandaEntity>>> getTandas() async => const Success([]);
   @override
   Future<Result<List<TandaEntity>>> getMisTandas({required String rol}) async => const Success([]);

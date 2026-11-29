@@ -14,6 +14,11 @@ class HistorialTandaModel extends PaginaHistorial {
     return int.tryParse(raw?.toString() ?? '') ?? 0;
   }
 
+  static int? _toIntOrNull(dynamic raw) {
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   static MovimientoHistorial movimientoFromJson(Map<String, dynamic> json) {
     final usuario = json['usuario'];
     final fecha = json['fecha'] ?? json['createdAt'];
@@ -21,11 +26,14 @@ class HistorialTandaModel extends PaginaHistorial {
       tipo: TipoMovimiento.fromValor(json['tipo']?.toString()),
       id: _toInt(json['id']),
       numero: _toInt(json['numero'] ?? json['numberValue']),
+      turnNumber: _toIntOrNull(json['turnNumber']),
       nombre: usuario is Map<String, dynamic> ? usuario['nombre']?.toString() : null,
       monto: _toDouble(json['monto'] ?? json['totalAmount']),
       transferAmount: _toDouble(json['transferAmount']),
       cashAmount: _toDouble(json['cashAmount']),
       estado: (json['estado'] ?? json['status'] ?? 'PENDIENTE').toString(),
+      motivoRechazo: json['motivoRechazo']?.toString(),
+      evidenciaUrl: json['evidenciaUrl']?.toString(),
       fecha: fecha == null ? null : DateTime.tryParse(fecha.toString()),
     );
   }

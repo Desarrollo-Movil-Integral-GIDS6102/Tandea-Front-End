@@ -6,11 +6,12 @@ import 'package:tandea/core/constants/app_colors.dart';
 import 'package:tandea/core/routes/route_names.dart';
 import 'package:tandea/core/widgets/primary_button.dart';
 import 'package:tandea/features/auth/domain/entities/user_entity.dart';
+import 'package:tandea/features/auth/domain/repositories/perfil_repository.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_provider.dart';
 import 'package:tandea/features/auth/presentation/providers/perfil_provider.dart';
 import 'package:tandea/features/notificaciones/presentation/providers/notificacion_provider.dart';
 
-/// Gestión del perfil: editar datos personales, cambiar contraseña y cerrar sesión.
+/// Gestión del perfil: editar datos personales, cambiar contraseña, políticas y baja lógica.
 class PerfilScreen extends StatelessWidget {
   const PerfilScreen({super.key});
 
@@ -37,14 +38,38 @@ class PerfilScreen extends StatelessWidget {
     context.go(RouteNames.welcome);
   }
 
+  void _mostrarPoliticas(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const _PoliticasPrivacidadSheet(),
+    );
+  }
+
   Future<void> _eliminarCuenta(BuildContext context) async {
+    final provider = context.read<PerfilProvider>();
+    final elegibilidad = await provider.verificarEliminacion();
+    if (!context.mounted) return;
+
+    if (elegibilidad != null && elegibilidad.tandasPendientes.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _BloqueoTandasPendientesDialog(
+          pendientes: elegibilidad.tandasPendientes,
+        ),
+      );
+      return;
+    }
+
     final password = await showDialog<String>(
       context: context,
-      builder: (_) => const _EliminarCuentaDialog(),
+      builder: (_) => _EliminarCuentaDialog(
+        diasRetencion: elegibilidad?.diasRetencion ?? 30,
+      ),
     );
     if (password == null || !context.mounted) return;
 
-    final provider = context.read<PerfilProvider>();
     final ok = await provider.eliminarCuenta(password);
     if (!context.mounted) return;
     if (!ok) {
@@ -59,7 +84,9 @@ class PerfilScreen extends StatelessWidget {
     if (!context.mounted) return;
     context.read<NotificacionProvider>().limpiar();
     context.go(RouteNames.welcome);
-    messenger.showSnackBar(const SnackBar(content: Text('Tu cuenta fue eliminada')));
+    messenger.showSnackBar(const SnackBar(
+      content: Text('Tu cuenta pasó a baja lógica (retención de 30 días).'),
+    ));
   }
 
   @override
@@ -95,18 +122,45 @@ class PerfilScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(20),
                 children: [
                   _Encabezado(perfil: perfil),
-                  const SizedBox(height: 24),
-                  // La key reinicia el formulario cuando cambian los datos guardados
-                  _FormularioPerfil(key: ValueKey(perfil), perfil: perfil),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Card(
-                    child: ListTile(
-                      key: const Key('btn_ir_cambiar_password'),
-                      leading: const Icon(Icons.lock_reset_rounded, color: AppColors.primary),
-                      title: const Text('Cambiar contraseña'),
-                      subtitle: const Text('Te enviaremos un código de 6 dígitos a tu correo'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.push(RouteNames.cambiarPassword, extra: perfil.email),
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Datos personales',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 14),
+                          _FormularioPerfil(key: ValueKey(perfil), perfil: perfil),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          key: const Key('btn_ir_cambiar_password'),
+                          leading: const Icon(Icons.lock_reset_rounded, color: AppColors.primary),
+                          title: const Text('Cambiar contraseña'),
+                          subtitle: const Text('Te enviaremos un código de 6 dígitos a tu correo'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push(RouteNames.cambiarPassword, extra: perfil.email),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          key: const Key('btn_politica_privacidad'),
+                          leading: const Icon(Icons.privacy_tip_outlined, color: AppColors.primary),
+                          title: const Text('Privacidad y retención de datos'),
+                          subtitle: const Text('Cómo protegemos tu cuenta y tus tandas'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _mostrarPoliticas(context),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -125,8 +179,16 @@ class PerfilScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     TextButton.icon(
                       key: const Key('btn_eliminar_cuenta'),
-                      onPressed: () => _eliminarCuenta(context),
-                      icon: const Icon(Icons.delete_forever_rounded),
+                      onPressed: provider.verificandoEliminacion
+                          ? null
+                          : () => _eliminarCuenta(context),
+                      icon: provider.verificandoEliminacion
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.error),
+                            )
+                          : const Icon(Icons.delete_outline_rounded),
                       label: const Text('Eliminar mi cuenta'),
                       style: TextButton.styleFrom(foregroundColor: AppColors.error),
                     ),
@@ -138,9 +200,82 @@ class PerfilScreen extends StatelessWidget {
   }
 }
 
-/// Diálogo que advierte lo que se borra y pide la contraseña. Devuelve la contraseña o null.
+/// Modal informativo cuando el usuario aún tiene tandas pendientes o en curso.
+class _BloqueoTandasPendientesDialog extends StatelessWidget {
+  final List<TandaPendienteEliminacion> pendientes;
+
+  const _BloqueoTandasPendientesDialog({required this.pendientes});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('dialogo_bloqueo_eliminacion'),
+      icon: const Icon(Icons.shield_outlined, color: AppColors.warning, size: 38),
+      title: const Text('Tienes tandas en curso'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Por seguridad de todos los integrantes, no es posible eliminar tu perfil mientras participes u organices tandas sin concluir:',
+              style: TextStyle(fontSize: 13.5, height: 1.35),
+            ),
+            const SizedBox(height: 12),
+            for (final t in pendientes)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.savings_outlined, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.nombre,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                          ),
+                          Text(
+                            'Rol: ${t.rol} · Estado: ${t.status}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 6),
+            const Text(
+              'En cuanto todas tus tandas hayan finalizado o concluido podrás dar de baja tu perfil.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Entendido'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Diálogo que explica la baja lógica con retención de 30 días y pide la contraseña.
 class _EliminarCuentaDialog extends StatefulWidget {
-  const _EliminarCuentaDialog();
+  final int diasRetencion;
+
+  const _EliminarCuentaDialog({this.diasRetencion = 30});
 
   @override
   State<_EliminarCuentaDialog> createState() => _EliminarCuentaDialogState();
@@ -165,15 +300,20 @@ class _EliminarCuentaDialogState extends State<_EliminarCuentaDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Esta acción es permanente y no se puede deshacer:'),
+            const Text(
+              'Así funciona la baja de tu perfil:',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
-            const Text('• Se borran tus datos personales y tus notificaciones.'),
+            const Text('• Tu sesión se cierra al instante y se bloquea el acceso a la cuenta.'),
+            const SizedBox(height: 4),
+            Text(
+              '• Aplicamos baja lógica con retención de ${widget.diasRetencion} días por seguridad y auditoría; después tus datos personales se anonimizan de forma irreversible.',
+            ),
+            const SizedBox(height: 4),
             const Text(
-                '• Las tandas que organizas se eliminan con todos sus turnos, pagos y '
-                'comprobantes, y se avisa a sus participantes.'),
-            const Text(
-                '• En las tandas donde solo participas, dejas de aparecer; si ya iniciaron, '
-                'sus registros quedan anónimos.'),
+              '• Las tandas ya concluidas y su historial no se borran, para proteger las cuentas de los demás participantes.',
+            ),
             const SizedBox(height: 16),
             TextField(
               key: const Key('campo_eliminar_password'),
@@ -207,6 +347,116 @@ class _EliminarCuentaDialogState extends State<_EliminarCuentaDialog> {
   }
 }
 
+class _PoliticasPrivacidadSheet extends StatelessWidget {
+  const _PoliticasPrivacidadSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.72,
+      maxChildSize: 0.92,
+      minChildSize: 0.5,
+      builder: (ctx, scrollController) => ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+        children: [
+          Center(
+            child: Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Política de privacidad y baja de cuenta',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Actualizado el 28 de noviembre de 2026',
+            style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 18),
+          const _PuntoPolitica(
+            icono: Icons.shield_outlined,
+            titulo: 'Condición sin tandas pendientes',
+            descripcion:
+                'No puedes eliminar tu perfil mientras tengas una tanda pendiente, activa o suspendida (ya sea porque participas en ella o porque la organizaste). Una vez que todas tus tandas concluyan, podrás solicitar la baja.',
+          ),
+          const _PuntoPolitica(
+            icono: Icons.timer_outlined,
+            titulo: 'Baja lógica con retención de 30 días',
+            descripcion:
+                'Al confirmar la eliminación, tu sesión se cierra de inmediato, se eliminan las notificaciones push y el acceso queda bloqueado. Tu cuenta permanece en retención lógica durante 30 días por seguridad y auditoría; cumplido ese plazo, tu nombre y correo se anonimizan definitivamente.',
+          ),
+          const _PuntoPolitica(
+            icono: Icons.history_edu_rounded,
+            titulo: 'Conservación de tandas e historial',
+            descripcion:
+                'Las tandas creadas o concluidas y su historial de pagos, entregas y comprobantes nunca se borran, manteniéndose asociados a un registro anónimo para no afectar a los demás integrantes.',
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PuntoPolitica extends StatelessWidget {
+  final IconData icono;
+  final String titulo;
+  final String descripcion;
+
+  const _PuntoPolitica({
+    required this.icono,
+    required this.titulo,
+    required this.descripcion,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icono, color: AppColors.primary, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                const SizedBox(height: 4),
+                Text(
+                  descripcion,
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Encabezado extends StatelessWidget {
   final UserEntity perfil;
 
@@ -215,26 +465,50 @@ class _Encabezado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inicial = perfil.nombre.isNotEmpty ? perfil.nombre[0].toUpperCase() : '?';
-    return Column(
-      children: [
-        CircleAvatar(
-          radius: 38,
-          backgroundColor: AppColors.primary,
-          child: Text(
-            inicial,
-            style: const TextStyle(fontSize: 30, color: Colors.white, fontWeight: FontWeight.bold),
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.primaryDark, AppColors.primary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 32,
+            backgroundColor: Colors.white.withValues(alpha: 0.2),
+            child: Text(
+              inicial,
+              style: const TextStyle(fontSize: 28, color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          perfil.nombreCompleto,
-          key: const Key('perfil_nombre_completo'),
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 4),
-        Text(perfil.email, style: const TextStyle(color: AppColors.textSecondaryLight)),
-      ],
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  perfil.nombreCompleto,
+                  key: const Key('perfil_nombre_completo'),
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  perfil.email,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -111,6 +111,31 @@ class TandasRepositoryImpl implements TandasRepository {
   }
 
   @override
+  Future<Result<TandaEntity>> actualizarTanda(
+    String id, {
+    required String nombre,
+    String? descripcion,
+  }) async {
+    try {
+      return Success(
+        await remoteDataSource.updateTanda(
+          id,
+          name: nombre,
+          description: descripcion,
+        ),
+      );
+    } on UnauthorizedException catch (e) {
+      return Error(UnauthorizedFailure(e.message));
+    } on NetworkException catch (e) {
+      return Error(NetworkFailure(e.message));
+    } on ServerException catch (e) {
+      return Error(ServerFailure(e.message, statusCode: e.statusCode));
+    } catch (e) {
+      return Error(ServerFailure('Error al editar la tanda: $e'));
+    }
+  }
+
+  @override
   Future<Result<UnirseTandaResult>> joinTanda(JoinTandaParams params) async {
     try {
       final rawData = await remoteDataSource.joinTanda(params.toJson());

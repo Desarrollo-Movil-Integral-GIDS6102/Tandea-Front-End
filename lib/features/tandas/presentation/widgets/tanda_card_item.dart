@@ -7,8 +7,8 @@ import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 
 /// Tarjeta optimizada de tanda para `ListView.builder`.
 ///
-/// Presenta chips de estado de la tanda, métricas financieras y el indicador
-/// de pago "Al día" / "Pendiente" con retroalimentación visual clara.
+/// Presenta chips de estado de la tanda, métricas financieras, exención de pago
+/// cuando es turno de cobro y acciones directas sin fricción.
 class TandaCardItem extends StatelessWidget {
   final TandaEntity tanda;
   final String rol;
@@ -28,7 +28,6 @@ class TandaCardItem extends StatelessWidget {
       onTap!();
       return;
     }
-    // El pago se hace desde el detalle, con el id_number real de cada número
     context.push(RouteNames.tandaDetalle(tanda.id));
   }
 
@@ -36,19 +35,19 @@ class TandaCardItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isAlDia = tanda.indicadorPago.esAlDia;
+    final esCobroHoy = tanda.esMiTurnoDeCobro;
 
     return Card(
       key: Key('tanda_card_${tanda.id}'),
-      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      elevation: 2,
-      shadowColor: Colors.black.withValues(alpha: 0.06),
+      margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 7.0),
+      elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(
-          color: isAlDia
-              ? Colors.grey.shade200
-              : Colors.orange.shade200,
-          width: isAlDia ? 1.0 : 1.5,
+          color: esCobroHoy
+              ? AppColors.success.withValues(alpha: 0.5)
+              : (isAlDia ? AppColors.border : Colors.orange.shade300),
+          width: (esCobroHoy || !isAlDia) ? 1.5 : 1.0,
         ),
       ),
       color: AppColors.surfaceLight,
@@ -65,29 +64,33 @@ class TandaCardItem extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 46,
+                    height: 46,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: isOrganizador
-                            ? [AppColors.secondary, AppColors.primary]
-                            : [AppColors.primary, AppColors.accent],
+                            ? [AppColors.primaryDark, AppColors.primary]
+                            : (esCobroHoy
+                                ? [AppColors.success, AppColors.primary]
+                                : [AppColors.primary, const Color(0xFF14B8A6)]),
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.2),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
+                          color: AppColors.primary.withValues(alpha: 0.18),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
                     child: Icon(
                       isOrganizador
-                          ? Icons.admin_panel_settings_rounded
-                          : Icons.savings_rounded,
+                          ? Icons.workspace_premium_rounded
+                          : (esCobroHoy
+                              ? Icons.celebration_rounded
+                              : Icons.savings_rounded),
                       color: Colors.white,
                       size: 24,
                     ),
@@ -100,7 +103,7 @@ class TandaCardItem extends StatelessWidget {
                         Text(
                           tanda.nombre,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
                             color: AppColors.textPrimaryLight,
                           ),
                           maxLines: 1,
@@ -114,32 +117,47 @@ class TandaCardItem extends StatelessWidget {
                                 tanda.inviteCode!,
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 1.0,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
                                   color: AppColors.primary,
                                 ),
                               ),
                               const Text(' • ', style: TextStyle(color: Colors.grey)),
                             ],
-                            Text(
-                              tanda.periodo.toUpperCase(),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondaryLight,
+                            Flexible(
+                              child: Text(
+                                tanda.periodo.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondaryLight,
+                                ),
                               ),
                             ),
                           ],
                         ),
+                        if (tanda.descripcion != null && tanda.descripcion!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            tanda.descripcion!.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Chip de estado de la tanda (ACTIVA, PENDIENTE, FINALIZADA)
                   _buildEstadoTandaChip(tanda.estado),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 15),
 
               // Contenedor de Métricas Financieras
               Container(
@@ -147,6 +165,7 @@ class TandaCardItem extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.backgroundLight,
                   borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -169,14 +188,15 @@ class TandaCardItem extends StatelessWidget {
               ),
               const SizedBox(height: 14),
 
-              // Pie de la Tarjeta: Indicador de Pago (Al día / Pendiente) y Acción
+              // Pie de la Tarjeta: Indicador de Pago y Acción Inteligente
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Chip de Indicador de Pago (calculado por el backend)
-                  _buildIndicadorPagoChip(tanda.indicadorPago, tanda.id),
+                  if (esCobroHoy && !isOrganizador)
+                    _buildExentoCobroChip(tanda.id)
+                  else
+                    _buildIndicadorPagoChip(tanda.indicadorPago, tanda.id),
 
-                  // Botón de acción según el rol
                   if (isOrganizador)
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -211,9 +231,8 @@ class TandaCardItem extends StatelessWidget {
                         ),
                       ],
                     )
-                  // Los pagos se habilitan cuando el organizador inicia la tanda
-                  else if (tanda.idNumberUsuario != null && tanda.esActiva)
-                    // Acceso mínimo a "Registrar pago" mientras llega el detalle de la tanda (SP-3)
+                  // Si es su turno de cobrar, NUNCA se muestra el botón de pagar
+                  else if (tanda.idNumberUsuario != null && tanda.esActiva && !esCobroHoy)
                     FilledButton.icon(
                       key: Key('btn_pagar_${tanda.id}'),
                       onPressed: () {
@@ -232,7 +251,7 @@ class TandaCardItem extends StatelessWidget {
                       label: const Text('Pagar', style: TextStyle(fontSize: 12.5)),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.primary,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
@@ -244,10 +263,16 @@ class TandaCardItem extends StatelessWidget {
                     TextButton.icon(
                       key: Key('btn_detalle_${tanda.id}'),
                       onPressed: () => _navegarAccion(context),
-                      icon: const Icon(Icons.visibility_outlined, size: 16),
-                      label: const Text('Ver detalle', style: TextStyle(fontSize: 12.5)),
+                      icon: Icon(
+                        esCobroHoy ? Icons.account_balance_wallet_outlined : Icons.arrow_forward_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        esCobroHoy ? 'Ver mi cobro' : 'Ver detalle',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.primary,
+                        foregroundColor: esCobroHoy ? AppColors.success : AppColors.primary,
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -293,11 +318,11 @@ class TandaCardItem extends StatelessWidget {
 
     switch (normalizado) {
       case 'ACTIVA':
-        bgColor = const Color(0xFFE0F2F1); // Teal claro
+        bgColor = const Color(0xFFE0F2F1);
         textColor = const Color(0xFF00695C);
         break;
       case 'PENDIENTE':
-        bgColor = const Color(0xFFFFF8E1); // Amber claro
+        bgColor = const Color(0xFFFFF8E1);
         textColor = const Color(0xFFF57F17);
         break;
       case 'FINALIZADA':
@@ -328,6 +353,33 @@ class TandaCardItem extends StatelessWidget {
           color: textColor,
           letterSpacing: 0.5,
         ),
+      ),
+    );
+  }
+
+  Widget _buildExentoCobroChip(String idTanda) {
+    return Container(
+      key: Key('badge_exento_cobro_$idTanda'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF6EE7B7)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.celebration_rounded, size: 15, color: Color(0xFF047857)),
+          SizedBox(width: 5),
+          Text(
+            'Hoy cobras · Exento',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF047857),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,9 +1,6 @@
 import 'package:tandea/features/tandas/domain/entities/seguimiento_tanda.dart';
 
 /// DTO de `GET /tandas/:id/seguimiento`.
-///
-/// Tolera camelCase y snake_case, y el estado tanto como `estadoPago`
-/// (`PAGADO`/`PENDIENTE`/`ATRASADO`) o como el `status` del pago.
 class SeguimientoTandaModel extends SeguimientoTanda {
   const SeguimientoTandaModel({
     required super.idTanda,
@@ -35,6 +32,8 @@ class SeguimientoTandaModel extends SeguimientoTanda {
     final pago = json['pago'] ?? json['payment'];
     final pagoMap = pago is Map<String, dynamic> ? pago : const <String, dynamic>{};
     final isDeadNumber = (json['isDeadNumber'] ?? json['is_dead_number']) == true;
+    final exentoPorCobro = (json['exentoPorCobro'] ?? json['exento_por_cobro']) == true ||
+        json['estadoPago']?.toString().toUpperCase() == 'EXENTO';
 
     String? nombre = (json['nombre'] ?? json['nombreParticipante'] ?? json['name'])?.toString();
     if ((nombre == null || nombre.isEmpty) && usuario is Map<String, dynamic>) {
@@ -63,12 +62,19 @@ class SeguimientoTandaModel extends SeguimientoTanda {
       numeroTurno: _toIntOrNull(json['numeroTurno'] ?? json['numberValue'] ?? json['number_value']) ?? 0,
       nombre: nombre,
       isDeadNumber: isDeadNumber,
+      exentoPorCobro: exentoPorCobro,
       estadoTurno: estadoTurno,
       cubiertoPorNumeroMuerto: cubiertoPorNumeroMuerto,
       idPayment: _toIntOrNull(json['idPayment'] ?? json['id_payment'] ?? pagoMap['idPayment']),
-      estadoPago: atrasado ? EstadoPagoSeguimiento.atrasado : EstadoPagoSeguimiento.fromValor(rawEstado?.toString()),
+      estadoPago: exentoPorCobro
+          ? EstadoPagoSeguimiento.pagado
+          : (atrasado
+              ? EstadoPagoSeguimiento.atrasado
+              : EstadoPagoSeguimiento.fromValor(rawEstado?.toString())),
       montoPagado: _toDouble(json['montoPagado'] ?? pagoMap['totalAmount']),
       fechaPago: fecha == null ? null : DateTime.tryParse(fecha.toString()),
+      idUltimoPagoRechazado: _toIntOrNull(json['idUltimoPagoRechazado']),
+      motivoRechazoPago: json['motivoRechazoPago']?.toString(),
     );
   }
 
@@ -83,6 +89,11 @@ class SeguimientoTandaModel extends SeguimientoTanda {
       descuento: _toDouble(raw['descuento']),
       montoAEntregar: _toDouble(raw['montoAEntregar']),
       cuotasNoConfirmadas: _toIntOrNull(raw['cuotasNoConfirmadas']) ?? 0,
+      numerosPropiosReceptor: _toIntOrNull(raw['numerosPropiosReceptor']) ?? 0,
+      descuentoNumerosPropios: _toDouble(raw['descuentoNumerosPropios']),
+      adeudosTurnosAnteriores: _toIntOrNull(raw['adeudosTurnosAnteriores']) ?? 0,
+      descuentoAdeudosAnteriores: _toDouble(raw['descuentoAdeudosAnteriores']),
+      descuentoCuotasNoConfirmadas: _toDouble(raw['descuentoCuotasNoConfirmadas']),
       bloqueado: raw['bloqueado'] == true,
     );
   }

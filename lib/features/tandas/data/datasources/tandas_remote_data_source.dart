@@ -19,6 +19,7 @@ abstract class TandasRemoteDataSource {
   Future<CalendarioTandaModel> getCalendario(String idTanda);
   Future<HistorialTandaModel> getHistorial(String idTanda, {String? cursor, int limit = 20});
   Future<TandaModel> updateStatus(String id, String status);
+  Future<TandaModel> updateTanda(String id, {required String name, String? description});
 }
 
 class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
@@ -246,6 +247,35 @@ class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
       throw const ServerException(message: 'Formato de respuesta inválido al actualizar la tanda');
     } on DioException catch (e) {
       NetworkErrorHandler.handleDioException(e, fallbackMessage: 'Error al actualizar la tanda');
+    }
+  }
+
+  @override
+  Future<TandaModel> updateTanda(
+    String id, {
+    required String name,
+    String? description,
+  }) async {
+    try {
+      final response = await apiClient.patch<dynamic>(
+        '${ApiConstants.tandasEndpoint}/$id',
+        data: <String, dynamic>{
+          'name': name.trim(),
+          'description': (description == null || description.trim().isEmpty)
+              ? null
+              : description.trim(),
+        },
+      );
+      final rawData = response.data;
+      if (rawData is Map<String, dynamic>) {
+        final tandaData = rawData['data'] is Map<String, dynamic>
+            ? rawData['data'] as Map<String, dynamic>
+            : rawData;
+        return TandaModel.fromJson(tandaData);
+      }
+      throw const ServerException(message: 'Formato de respuesta inválido al editar la tanda');
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(e, fallbackMessage: 'Error al guardar los cambios de la tanda');
     }
   }
 }

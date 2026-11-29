@@ -18,6 +18,7 @@ class TandaDetalleProvider extends ChangeNotifier {
   CalendarioTanda? _calendario;
   bool _cargando = false;
   bool _iniciando = false;
+  bool _editando = false;
   String? _errorMessage;
 
   TandaEntity? get tanda => _tanda;
@@ -25,6 +26,7 @@ class TandaDetalleProvider extends ChangeNotifier {
       _calendario ?? (_tanda != null ? CalendarioTanda.desdeTanda(_tanda!) : null);
   bool get cargando => _cargando;
   bool get iniciando => _iniciando;
+  bool get editando => _editando;
   String? get errorMessage => _errorMessage;
 
   Future<void> cargar(String id) async {
@@ -72,6 +74,39 @@ class TandaDetalleProvider extends ChangeNotifier {
       },
     );
     _iniciando = false;
+    if (ok) {
+      await cargar(actual.id);
+    } else {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Edita solo el nombre y la descripción de la tanda sin tocar reglas financieras.
+  Future<bool> editarDetalles({
+    required String nombre,
+    String? descripcion,
+  }) async {
+    final actual = _tanda;
+    if (actual == null || _editando) return false;
+
+    _editando = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await tandasRepository.actualizarTanda(
+      actual.id,
+      nombre: nombre,
+      descripcion: descripcion,
+    );
+    final ok = result.when(
+      success: (_) => true,
+      failure: (failure) {
+        _errorMessage = failure.message;
+        return false;
+      },
+    );
+    _editando = false;
     if (ok) {
       await cargar(actual.id);
     } else {

@@ -347,9 +347,13 @@ class AppRouter {
         path: RouteNames.entregaDetail,
         builder: (context, state) {
           final id = int.parse(state.pathParameters['id']!);
+          final vistaOrganizador = state.extra == true;
           return ChangeNotifierProvider(
             create: (_) => sl<EntregaProvider>()..cargar(id),
-            child: ConfirmarEntregaScreen(idPayout: id),
+            child: ConfirmarEntregaScreen(
+              idPayout: id,
+              vistaOrganizador: vistaOrganizador,
+            ),
           );
         },
       ),
