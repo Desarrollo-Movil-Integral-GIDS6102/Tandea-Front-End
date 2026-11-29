@@ -26,6 +26,12 @@ abstract class TandasRepository {
     String? descripcion,
   }) =>
       getTandaById(id);
+
+  /// Cierra el turno #0 (número muerto) una vez que todos han pagado su cuota al fondo.
+  Future<Result<void>> cerrarNumeroMuerto(String id) async => const Success(null);
+
+  /// Libera los números del usuario y lo saca de la tanda mientras siga PENDIENTE.
+  Future<Result<int>> salirDeTanda(String id) async => const Success(0);
 }
 
 

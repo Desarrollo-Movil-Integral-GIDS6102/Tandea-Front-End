@@ -156,4 +156,58 @@ class TandaDetalleProvider extends ChangeNotifier {
     }
     return ok;
   }
+
+  /// Cierra el turno #0 (número muerto) cuando todos los participantes pagaron su cuota al fondo.
+  Future<bool> cerrarNumeroMuerto() async {
+    final actual = _tanda;
+    if (actual == null || _iniciando) return false;
+
+    _iniciando = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await tandasRepository.cerrarNumeroMuerto(actual.id);
+    final ok = result.when(
+      success: (_) => true,
+      failure: (failure) {
+        _errorMessage = failure.message;
+        return false;
+      },
+    );
+    _iniciando = false;
+    if (ok) {
+      await cargar(actual.id);
+      AppSyncBus.instance.notificarCambio(idTanda: actual.id);
+    } else {
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  /// Libera los números del usuario y lo saca de la tanda mientras siga en estado PENDIENTE.
+  Future<bool> salirDeTanda() async {
+    final actual = _tanda;
+    if (actual == null || _iniciando) return false;
+
+    _iniciando = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await tandasRepository.salirDeTanda(actual.id);
+    final ok = result.when(
+      success: (_) => true,
+      failure: (failure) {
+        _errorMessage = failure.message;
+        return false;
+      },
+    );
+    _iniciando = false;
+    if (ok) {
+      AppSyncBus.instance.notificarCambio(idTanda: actual.id);
+      notifyListeners();
+    } else {
+      notifyListeners();
+    }
+    return ok;
+  }
 }

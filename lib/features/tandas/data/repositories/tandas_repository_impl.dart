@@ -192,4 +192,36 @@ class TandasRepositoryImpl implements TandasRepository {
       return Error(ServerFailure('Error al obtener el seguimiento: $e'));
     }
   }
+
+  @override
+  Future<Result<void>> cerrarNumeroMuerto(String id) async {
+    try {
+      await remoteDataSource.cerrarNumeroMuerto(id);
+      return const Success(null);
+    } on UnauthorizedException catch (e) {
+      return Error(UnauthorizedFailure(e.message));
+    } on NetworkException catch (e) {
+      return Error(NetworkFailure(e.message));
+    } on ServerException catch (e) {
+      return Error(ServerFailure(e.message, statusCode: e.statusCode));
+    } catch (e) {
+      return Error(ServerFailure('Error al cerrar el número muerto: $e'));
+    }
+  }
+
+  @override
+  Future<Result<int>> salirDeTanda(String id) async {
+    try {
+      final liberados = await remoteDataSource.salirDeTanda(id);
+      return Success(liberados);
+    } on UnauthorizedException catch (e) {
+      return Error(UnauthorizedFailure(e.message));
+    } on NetworkException catch (e) {
+      return Error(NetworkFailure(e.message));
+    } on ServerException catch (e) {
+      return Error(ServerFailure(e.message, statusCode: e.statusCode));
+    } catch (e) {
+      return Error(ServerFailure('Error al salir de la tanda: $e'));
+    }
+  }
 }

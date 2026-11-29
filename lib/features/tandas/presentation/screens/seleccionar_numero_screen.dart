@@ -267,6 +267,70 @@ class _SeleccionarNumeroScreenState extends State<SeleccionarNumeroScreen> {
                             _buildInfoCol('Cupo', '$totalNumeros turnos'),
                           ],
                         ),
+                        if (_tanda.descripcion != null && _tanda.descripcion!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            _tanda.descripcion!.trim(),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondaryLight,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (_tanda.startDate != null && _tanda.startDate!.isNotEmpty)
+                              _PreviewChip(
+                                icon: Icons.event_rounded,
+                                texto: 'Inicia: ${_tanda.startDate!.split('T').first}',
+                              ),
+                            if (_tanda.endDate != null && _tanda.endDate!.isNotEmpty)
+                              _PreviewChip(
+                                icon: Icons.event_available_rounded,
+                                texto: 'Fin est.: ${_tanda.endDate!.split('T').first}',
+                              ),
+                            if (_tanda.graceDays != null)
+                              _PreviewChip(
+                                icon: Icons.hourglass_bottom_rounded,
+                                texto: '${_tanda.graceDays} días de gracia',
+                              ),
+                            _PreviewChip(
+                              icon: _tanda.esSorteo
+                                  ? Icons.casino_outlined
+                                  : Icons.touch_app_outlined,
+                              texto: _tanda.esSorteo ? 'Por sorteo' : 'Número a elegir',
+                            ),
+                          ],
+                        ),
+                        if (_tanda.hasDeadNumber == true) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            key: const Key('preview_aviso_numero_muerto'),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.warning.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+                            ),
+                            child: const Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.shield_outlined, size: 18, color: AppColors.warning),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Incluye Número Muerto (fondo de respaldo): en el turno #0 todos pagan su cuota y ese dinero se guarda dentro de la tanda.',
+                                    style: TextStyle(fontSize: 12, height: 1.3),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -541,6 +605,40 @@ class _SeleccionarNumeroScreenState extends State<SeleccionarNumeroScreen> {
               context.read<UnirseTandaProvider>().clearErrors();
             },
             child: const Icon(Icons.close_rounded, color: AppColors.error, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewChip extends StatelessWidget {
+  final IconData icon;
+  final String texto;
+
+  const _PreviewChip({required this.icon, required this.texto});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundLight,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.primaryDark),
+          const SizedBox(width: 5),
+          Text(
+            texto,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimaryLight,
+            ),
           ),
         ],
       ),

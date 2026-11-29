@@ -20,6 +20,8 @@ abstract class TandasRemoteDataSource {
   Future<HistorialTandaModel> getHistorial(String idTanda, {String? cursor, int limit = 20});
   Future<TandaModel> updateStatus(String id, String status);
   Future<TandaModel> updateTanda(String id, {required String name, String? description});
+  Future<void> cerrarNumeroMuerto(String id);
+  Future<int> salirDeTanda(String id);
 }
 
 class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
@@ -276,6 +278,42 @@ class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
       throw const ServerException(message: 'Formato de respuesta inválido al editar la tanda');
     } on DioException catch (e) {
       NetworkErrorHandler.handleDioException(e, fallbackMessage: 'Error al guardar los cambios de la tanda');
+    }
+  }
+
+  @override
+  Future<void> cerrarNumeroMuerto(String id) async {
+    try {
+      await apiClient.post<dynamic>(
+        '${ApiConstants.tandasEndpoint}/$id/cerrar-numero-muerto',
+      );
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al cerrar el fondo del número muerto',
+      );
+    }
+  }
+
+  @override
+  Future<int> salirDeTanda(String id) async {
+    try {
+      final response = await apiClient.delete<dynamic>(
+        '${ApiConstants.tandasEndpoint}/$id/salir',
+      );
+      final rawData = response.data;
+      if (rawData is Map<String, dynamic>) {
+        final data = rawData['data'];
+        if (data is Map<String, dynamic>) {
+          return (data['numerosLiberados'] as num?)?.toInt() ?? 1;
+        }
+      }
+      return 1;
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al salir de la tanda',
+      );
     }
   }
 }

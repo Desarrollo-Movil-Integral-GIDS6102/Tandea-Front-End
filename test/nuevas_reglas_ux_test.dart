@@ -28,6 +28,12 @@ class _FakeTandasEditRepo implements TandasRepository {
   Future<Result<TandaEntity>> getTandaById(String id) async => Success(tanda);
 
   @override
+  Future<Result<void>> cerrarNumeroMuerto(String id) async => const Success(null);
+
+  @override
+  Future<Result<int>> salirDeTanda(String id) async => const Success(1);
+
+  @override
   Future<Result<TandaEntity>> actualizarTanda(
     String id, {
     required String nombre,

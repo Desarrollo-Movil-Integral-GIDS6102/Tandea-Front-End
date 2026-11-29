@@ -142,6 +142,88 @@ class TandaDetalleScreen extends StatelessWidget {
     await context.read<TandaDetalleProvider>().iniciar();
   }
 
+  Future<void> _cerrarNumeroMuerto(BuildContext context) async {
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Cerrar fondo del Número Muerto?'),
+        content: const Text(
+          'El dinero recaudado en el turno #0 se mantiene dentro de la tanda como fondo de respaldo y avanzaremos al turno #1.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Cerrar fondo e iniciar #1'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !context.mounted) return;
+
+    final provider = context.read<TandaDetalleProvider>();
+    final ok = await provider.cerrarNumeroMuerto();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        ok
+            ? 'Fondo del número muerto recaudado. Ahora corre el turno #1.'
+            : (provider.errorMessage ?? 'No se pudo cerrar el turno del número muerto'),
+      ),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+    ));
+  }
+
+  Future<void> _salirDeTanda(BuildContext context, TandaEntity tanda) async {
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tanda.esOrganizador ? '¿Liberar tus números?' : '¿Salir de esta tanda?'),
+        content: Text(
+          tanda.esOrganizador
+              ? 'Tus números apartados quedarán libres para otros participantes (seguirás siendo el organizador).'
+              : 'Tus números apartados quedarán disponibles nuevamente y saldrás de "${tanda.nombre}".',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(tanda.esOrganizador ? 'Liberar números' : 'Sí, salir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !context.mounted) return;
+
+    final provider = context.read<TandaDetalleProvider>();
+    final ok = await provider.salirDeTanda();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        ok
+            ? (tanda.esOrganizador
+                ? 'Tus números quedaron disponibles nuevamente.'
+                : 'Saliste de la tanda y tus números quedaron libres.')
+            : (provider.errorMessage ?? 'No se pudo salir de la tanda'),
+      ),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+    ));
+    if (ok) {
+      if (tanda.esOrganizador) {
+        await _recargar(context);
+      } else if (context.canPop()) {
+        context.pop();
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<TandaDetalleProvider>();
@@ -279,6 +361,25 @@ class TandaDetalleScreen extends StatelessWidget {
                             ),
                           ),
                         ],
+                        if (tanda.esPendiente && tanda.misNumeros.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            key: const Key('btn_salir_tanda'),
+                            onPressed: provider.iniciando
+                                ? null
+                                : () => _salirDeTanda(context, tanda),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.error,
+                              side: BorderSide(color: AppColors.error.withValues(alpha: 0.45)),
+                            ),
+                            icon: const Icon(Icons.exit_to_app_rounded),
+                            label: Text(
+                              tanda.esOrganizador
+                                  ? 'Liberar mis números apartados'
+                                  : 'Salir de la tanda',
+                            ),
+                          ),
+                        ],
                         if (tanda.esOrganizador && tanda.esPendiente) ...[
                           const SizedBox(height: 12),
                           _BotonIniciar(
@@ -294,6 +395,7 @@ class TandaDetalleScreen extends StatelessWidget {
                             onRegistrar: (n) => _registrarEntrega(context, tanda, n),
                             onVerEntregaEnviada: (n) =>
                                 _confirmarRecepcion(context, n, vistaOrganizador: true),
+                            onCerrarNumeroMuerto: () => _cerrarNumeroMuerto(context),
                           ),
                         ],
                         const SizedBox(height: 18),
@@ -715,7 +817,11 @@ class _AvisoEstado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool esCobroUsuario = tanda.esActiva && tanda.esMiTurnoDeCobro;
+    final bool esTurnoMuerto =
+        tanda.esActiva &&
+        (tanda.turnoVigenteNumero == 0 ||
+            tanda.numeros.any((n) => n.isDeadNumber && !n.entregado));
+    final bool esCobroUsuario = tanda.esActiva && !esTurnoMuerto && tanda.esMiTurnoDeCobro;
     final bool tieneRechazo = tanda.esActiva && tanda.misNumeros.any((n) => n.pagoRechazado);
     final bool tieneEntregaPorConfirmar =
         tanda.esActiva && tanda.misNumeros.any((n) => n.entregaPorConfirmar);
@@ -725,7 +831,13 @@ class _AvisoEstado extends StatelessWidget {
     final Color color;
     final IconData icono;
 
-    if (tieneEntregaPorConfirmar) {
+    if (esTurnoMuerto) {
+      titulo = 'Turno #0 · Fondo de Número Muerto';
+      texto =
+          'En este primer turno todos pagan su cuota sin excepción. El dinero se mantiene dentro de la tanda como fondo de respaldo.';
+      color = AppColors.warning;
+      icono = Icons.shield_outlined;
+    } else if (tieneEntregaPorConfirmar) {
       titulo = '¡El organizador ya envió tu dinero!';
       texto =
           'Revisa el comprobante abajo y confirma que lo recibiste (o recházalo si hay algún error).';
@@ -961,15 +1073,28 @@ class _TurnoVigente extends StatelessWidget {
   final TandaEntity tanda;
   final ValueChanged<NumeroTanda> onRegistrar;
   final ValueChanged<NumeroTanda> onVerEntregaEnviada;
+  final VoidCallback? onCerrarNumeroMuerto;
 
   const _TurnoVigente({
     required this.tanda,
     required this.onRegistrar,
     required this.onVerEntregaEnviada,
+    this.onCerrarNumeroMuerto,
   });
 
   @override
   Widget build(BuildContext context) {
+    final muertoAbierto = tanda.numeros.any((n) => n.isDeadNumber && !n.entregado) ||
+        tanda.turnoVigenteNumero == 0;
+    if (muertoAbierto) {
+      return ElevatedButton.icon(
+        key: const Key('btn_cerrar_numero_muerto'),
+        onPressed: onCerrarNumeroMuerto,
+        icon: const Icon(Icons.shield_rounded),
+        label: const Text('Cerrar fondo (#0) e iniciar turno #1'),
+      );
+    }
+
     final abiertos = tanda.numeros.where((n) => !n.isDeadNumber && !n.entregado).toList()
       ..sort((a, b) => a.numberValue.compareTo(b.numberValue));
     if (abiertos.isEmpty) return const SizedBox.shrink();
