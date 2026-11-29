@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/core/utils/result.dart';
 import 'package:tandea/features/entregas/domain/entities/entrega_entity.dart';
 import 'package:tandea/features/entregas/domain/repositories/entrega_repository.dart';
@@ -64,9 +65,10 @@ class EntregaProvider extends ChangeNotifier {
     required int idNumber,
     required double transferencia,
     required double efectivo,
+    bool evidenciaOpcional = false,
   }) async {
     final evidencia = _evidencia;
-    if (evidencia == null) return false;
+    if (!evidenciaOpcional && evidencia == null) return false;
     return _enviar(() => entregaRepository.registrar(
           idNumber: idNumber,
           transferencia: transferencia,
@@ -93,6 +95,7 @@ class EntregaProvider extends ChangeNotifier {
     final ok = result.when(
       success: (data) {
         if (data is EntregaEntity) _entrega = data;
+        AppSyncBus.instance.notificarCambio();
         return true;
       },
       failure: (failure) {

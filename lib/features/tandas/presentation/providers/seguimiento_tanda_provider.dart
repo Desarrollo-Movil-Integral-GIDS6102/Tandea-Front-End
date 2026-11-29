@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_provider.dart';
 import 'package:tandea/features/tandas/domain/entities/seguimiento_tanda.dart';
 import 'package:tandea/features/tandas/domain/usecases/obtener_seguimiento_tanda_usecase.dart';
@@ -35,7 +36,24 @@ class SeguimientoTandaProvider extends ChangeNotifier {
   FiltroSeguimiento _filtro = FiltroSeguimiento.todos;
   List<ParticipanteSeguimiento> _filtrados = const [];
 
-  SeguimientoTandaProvider({required this.obtenerSeguimientoUseCase});
+  SeguimientoTandaProvider({required this.obtenerSeguimientoUseCase}) {
+    AppSyncBus.instance.addListener(_alSincronizar);
+  }
+
+  bool _disposed = false;
+
+  void _alSincronizar() {
+    if (!_disposed && _idTanda != null && !isLoading) {
+      recargar();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    AppSyncBus.instance.removeListener(_alSincronizar);
+    super.dispose();
+  }
 
   EstadoCarga get estado => _estado;
   SeguimientoTanda? get seguimiento => _seguimiento;

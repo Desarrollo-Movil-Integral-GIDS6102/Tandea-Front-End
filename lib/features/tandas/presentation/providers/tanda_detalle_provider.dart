@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/features/tandas/domain/entities/calendario_tanda.dart';
+import 'package:tandea/features/tandas/domain/entities/seguimiento_tanda.dart';
 import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 import 'package:tandea/features/tandas/domain/repositories/calendario_tanda_repository.dart';
 import 'package:tandea/features/tandas/domain/repositories/tandas_repository.dart';
 
-/// Estado de la pantalla Detalle de tanda (`GET /tandas/:id` y `GET /tandas/:id/calendario`).
+/// Estado de la pantalla Detalle de tanda (`GET /tandas/:id`, calendario y seguimiento).
+/// Suscrito a [AppSyncBus] para refrescarse en vivo sin recargas manuales.
 class TandaDetalleProvider extends ChangeNotifier {
   final TandasRepository tandasRepository;
   final CalendarioTandaRepository? calendarioRepository;
@@ -12,29 +15,54 @@ class TandaDetalleProvider extends ChangeNotifier {
   TandaDetalleProvider({
     required this.tandasRepository,
     this.calendarioRepository,
-  });
+  }) {
+    AppSyncBus.instance.addListener(_alSincronizar);
+  }
 
+  String? _idActual;
   TandaEntity? _tanda;
   CalendarioTanda? _calendario;
+  SeguimientoTanda? _seguimiento;
   bool _cargando = false;
   bool _iniciando = false;
   bool _editando = false;
+  bool _disposed = false;
   String? _errorMessage;
 
   TandaEntity? get tanda => _tanda;
   CalendarioTanda? get calendario =>
       _calendario ?? (_tanda != null ? CalendarioTanda.desdeTanda(_tanda!) : null);
+  SeguimientoTanda? get seguimiento => _seguimiento;
   bool get cargando => _cargando;
   bool get iniciando => _iniciando;
   bool get editando => _editando;
   String? get errorMessage => _errorMessage;
 
-  Future<void> cargar(String id) async {
-    _cargando = true;
-    _errorMessage = null;
-    notifyListeners();
+  void _alSincronizar() {
+    final id = _idActual;
+    if (id != null && !_cargando && !_disposed) {
+      cargar(id, silencioso: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    AppSyncBus.instance.removeListener(_alSincronizar);
+    super.dispose();
+  }
+
+  Future<void> cargar(String id, {bool silencioso = false}) async {
+    _idActual = id;
+    if (!silencioso) {
+      _cargando = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
 
     final result = await tandasRepository.getTandaById(id);
+    if (_disposed) return;
+
     await result.when(
       success: (data) async {
         _tanda = data;
@@ -47,11 +75,23 @@ class TandaDetalleProvider extends ChangeNotifier {
         } else {
           _calendario = CalendarioTanda.desdeTanda(data);
         }
+        if (data.esOrganizador && data.esActiva) {
+          final segResult = await tandasRepository.getSeguimiento(id);
+          segResult.when(
+            success: (seg) => _seguimiento = seg,
+            failure: (_) {},
+          );
+        } else {
+          _seguimiento = null;
+        }
       },
       failure: (failure) async {
-        _errorMessage = failure.message;
+        if (!silencioso) {
+          _errorMessage = failure.message;
+        }
       },
     );
+    if (_disposed) return;
     _cargando = false;
     notifyListeners();
   }
@@ -76,6 +116,7 @@ class TandaDetalleProvider extends ChangeNotifier {
     _iniciando = false;
     if (ok) {
       await cargar(actual.id);
+      AppSyncBus.instance.notificarCambio(idTanda: actual.id);
     } else {
       notifyListeners();
     }
@@ -109,6 +150,7 @@ class TandaDetalleProvider extends ChangeNotifier {
     _editando = false;
     if (ok) {
       await cargar(actual.id);
+      AppSyncBus.instance.notificarCambio(idTanda: actual.id);
     } else {
       notifyListeners();
     }

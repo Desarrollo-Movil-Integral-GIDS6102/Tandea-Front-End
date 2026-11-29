@@ -34,7 +34,7 @@ class _FakeRepo implements EntregaRepository {
     required int idNumber,
     required double transferencia,
     required double efectivo,
-    required ComprobanteArchivo evidencia,
+    ComprobanteArchivo? evidencia,
   }) async {
     this.transferencia = transferencia;
     this.efectivo = efectivo;

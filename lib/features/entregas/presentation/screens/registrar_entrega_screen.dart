@@ -27,6 +27,10 @@ class RegistrarEntregaArgs {
   final double descuentoAdeudosAnteriores;
   final String? motivoRechazoPrevio;
 
+  /// `true` cuando el organizador es el dueño del turno que cobra:
+  /// se auto-confirma y cierra el turno en un toque sin exigir comprobante obligatorio.
+  final bool esAutoEntregaOrganizador;
+
   /// Por qué la entrega no se puede registrar todavía; null si sí se puede.
   final String? motivoBloqueo;
 
@@ -42,6 +46,7 @@ class RegistrarEntregaArgs {
     this.adeudosTurnosAnteriores = 0,
     this.descuentoAdeudosAnteriores = 0,
     this.motivoRechazoPrevio,
+    this.esAutoEntregaOrganizador = false,
     this.motivoBloqueo,
   });
 
@@ -88,14 +93,20 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
       montoACentavos(widget.args.total);
 
   Future<void> _registrar() async {
+    final esAuto = widget.args.esAutoEntregaOrganizador;
     final ok = await context.read<EntregaProvider>().registrar(
           idNumber: widget.args.idNumber,
           transferencia: _montoTransferencia,
           efectivo: _montoEfectivo,
+          evidenciaOpcional: esAuto,
         );
     if (!ok || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Entrega registrada. Falta que el participante la confirme.'),
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        esAuto
+            ? '¡Listo! Tu cobro quedó confirmado y el turno se cerró automáticamente.'
+            : 'Entrega registrada. Falta que el participante la confirme.',
+      ),
       backgroundColor: AppColors.success,
     ));
     if (context.canPop()) context.pop();
@@ -236,11 +247,18 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
             ),
             const SizedBox(height: 16),
             ComprobanteSelector(
-              requerido: true,
+              requerido: !args.esAutoEntregaOrganizador,
               habilitado: !provider.enviando,
               comprobante: provider.evidencia,
               onComprobanteSeleccionado: provider.seleccionarEvidencia,
             ),
+            if (args.esAutoEntregaOrganizador) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Como organizador, tu cobro se confirma automáticamente y el comprobante es opcional.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+            ],
             if (provider.errorMessage != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -252,9 +270,15 @@ class _RegistrarEntregaScreenState extends State<RegistrarEntregaScreen> {
             const SizedBox(height: 24),
             PrimaryButton(
               key: const Key('btn_registrar_entrega'),
-              text: args.motivoRechazoPrevio != null ? 'Subir nuevo comprobante' : 'Registrar entrega',
+              text: args.esAutoEntregaOrganizador
+                  ? 'Confirmar mi cobro y cerrar turno'
+                  : (args.motivoRechazoPrevio != null
+                      ? 'Subir nuevo comprobante'
+                      : 'Registrar entrega'),
               isLoading: provider.enviando,
-              onPressed: _sumaValida && provider.evidencia != null && args.motivoBloqueo == null
+              onPressed: _sumaValida &&
+                      (args.esAutoEntregaOrganizador || provider.evidencia != null) &&
+                      args.motivoBloqueo == null
                   ? _registrar
                   : null,
             ),

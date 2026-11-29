@@ -9,13 +9,12 @@ import 'package:tandea/features/entregas/presentation/screens/registrar_entrega_
 import 'package:tandea/features/pagos/presentation/screens/registrar_pago_screen.dart';
 import 'package:tandea/features/tandas/domain/entities/calendario_tanda.dart';
 import 'package:tandea/features/tandas/domain/entities/numero_tanda.dart';
+import 'package:tandea/features/tandas/domain/entities/seguimiento_tanda.dart';
 import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 import 'package:tandea/features/tandas/presentation/providers/tanda_detalle_provider.dart';
 
-/// Detalle de una tanda para participantes y organizador (AP-06).
-///
-/// Incluye tarjeta de progreso, número asignado al usuario y calendario de turnos
-/// (`table_calendar`) con marcadores de fechas de pago y cobro.
+/// Detalle de tanda reorganizado con diseño Hub de 3 pestañas limpias (Propuesta A):
+/// Cabecera compacta + `Mis números` | `Turnos` | `Agenda`.
 class TandaDetalleScreen extends StatelessWidget {
   final String idTanda;
 
@@ -80,7 +79,7 @@ class TandaDetalleScreen extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(
         ok
-            ? 'Cambios guardados correctamente'
+            ? 'Cambios guardados y sincronizados'
             : (provider.errorMessage ?? 'No se pudieron guardar los cambios'),
       ),
       backgroundColor: ok ? AppColors.success : AppColors.error,
@@ -89,8 +88,11 @@ class TandaDetalleScreen extends StatelessWidget {
 
   Future<void> _registrarEntrega(BuildContext context, TandaEntity tanda, NumeroTanda numero) async {
     final totalCompleto = tanda.monto * tanda.totalParticipantes;
+    final esAutoEntrega = tanda.esOrganizador &&
+        tanda.misNumeros.any((n) => n.idNumber == numero.idNumber);
 
-    final seguimiento = await context.read<TandaDetalleProvider>().tandasRepository.getSeguimiento(idTanda);
+    final seguimiento =
+        await context.read<TandaDetalleProvider>().tandasRepository.getSeguimiento(idTanda);
     final turno = seguimiento.when(
       success: (s) => s.turnoVigente?.idNumber == numero.idNumber ? s.turnoVigente : null,
       failure: (_) => null,
@@ -111,6 +113,7 @@ class TandaDetalleScreen extends StatelessWidget {
         adeudosTurnosAnteriores: turno?.adeudosTurnosAnteriores ?? 0,
         descuentoAdeudosAnteriores: turno?.descuentoAdeudosAnteriores ?? 0,
         motivoRechazoPrevio: numero.tieneEntregaRechazada ? numero.motivoRechazoEntrega : null,
+        esAutoEntregaOrganizador: esAutoEntrega,
         motivoBloqueo: turno?.motivoBloqueo,
       ),
     );
@@ -145,156 +148,231 @@ class TandaDetalleScreen extends StatelessWidget {
     final tanda = provider.tanda;
     final calendario = provider.calendario;
 
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        title: Text(tanda?.nombre ?? 'Detalle de la tanda'),
-        actions: [
-          if (tanda != null && tanda.puedeEditarDatos)
-            IconButton(
-              key: const Key('btn_editar_tanda'),
-              tooltip: 'Editar nombre y descripción',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: provider.editando ? null : () => _editarTanda(context, tanda),
-            ),
-          if (tanda != null && tanda.esOrganizador && (tanda.inviteCode?.isNotEmpty ?? false))
-            IconButton(
-              key: const Key('btn_detalle_compartir'),
-              tooltip: 'Compartir código',
-              icon: const Icon(Icons.share_rounded),
-              onPressed: () => context.push(RouteNames.compartirCodigo, extra: tanda),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: tanda == null
-            ? Center(
-                child: provider.cargando
-                    ? const CircularProgressIndicator(color: AppColors.primary)
-                    : Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              provider.errorMessage ?? 'No se pudo cargar la tanda.',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: () => _recargar(context),
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
-                        ),
-                      ),
-              )
-            : RefreshIndicator(
-                onRefresh: () => _recargar(context),
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    _Resumen(tanda: tanda),
-                    const SizedBox(height: 16),
-                    _TarjetaProgresoYNumero(
-                      tanda: tanda,
-                      calendario: calendario,
-                    ),
-                    const SizedBox(height: 16),
-                    _AvisoEstado(tanda: tanda),
-                    if (provider.errorMessage != null) ...[
-                      const SizedBox(height: 12),
+    if (tanda == null) {
+      return Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        appBar: AppBar(title: const Text('Detalle de la tanda')),
+        body: Center(
+          child: provider.cargando
+              ? const CircularProgressIndicator(color: AppColors.primary)
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        provider.errorMessage!,
-                        key: const Key('detalle_error'),
-                        style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600),
+                        provider.errorMessage ?? 'No se pudo cargar la tanda.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: () => _recargar(context),
+                        child: const Text('Reintentar'),
                       ),
                     ],
-                    if (calendario != null && calendario.turnos.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      _CalendarioTurnosCard(
-                        tanda: tanda,
-                        calendario: calendario,
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    _MisNumeros(
-                      tanda: tanda,
-                      onPagar: (n) => _pagar(context, tanda, n),
-                      onReemplazarComprobante: (n) => _pagar(
-                        context,
-                        tanda,
-                        n,
-                        idPagoPendienteReemplazo: n.idPayment,
-                      ),
-                      onConfirmarRecepcion: (n) => _confirmarRecepcion(context, n),
-                    ),
-                    if (tanda.aceptaNumeros) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        key: const Key('btn_apartar_numeros'),
-                        onPressed: () => _apartarNumeros(context, tanda),
-                        icon: const Icon(Icons.add_circle_outline_rounded),
-                        label: Text(
-                          tanda.misNumeros.isEmpty ? 'Apartar mis números' : 'Apartar más números',
-                        ),
-                      ),
-                    ],
-                    if (tanda.esOrganizador && tanda.esPendiente) ...[
-                      const SizedBox(height: 12),
-                      _BotonIniciar(
-                        tanda: tanda,
-                        iniciando: provider.iniciando,
-                        onIniciar: () => _iniciar(context),
-                      ),
-                    ],
-                    if (tanda.esOrganizador && tanda.esActiva) ...[
-                      const SizedBox(height: 12),
-                      _TurnoVigente(
-                        tanda: tanda,
-                        onRegistrar: (n) => _registrarEntrega(context, tanda, n),
-                        onVerEntregaEnviada: (n) =>
-                            _confirmarRecepcion(context, n, vistaOrganizador: true),
-                      ),
-                    ],
-                    if (tanda.esOrganizador) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        key: const Key('btn_ver_seguimiento'),
-                        onPressed: () async {
-                          await context.push(RouteNames.seguimientoTandaDe(tanda.id), extra: tanda);
-                          if (context.mounted) await _recargar(context);
-                        },
-                        icon: const Icon(Icons.fact_check_outlined),
-                        label: const Text('Ver quién ha pagado'),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      key: const Key('btn_ver_historial'),
-                      onPressed: () => context.push(RouteNames.historialTandaDe(tanda.id), extra: tanda),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('Ver historial de pagos y cobros'),
-                    ),
-                    const SizedBox(height: 24),
-                    _TablaNumeros(tanda: tanda),
-                  ],
+                  ),
                 ),
+        ),
+      );
+    }
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF6F8FA),
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryDark,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            tanda.nombre,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+          ),
+          actions: [
+            if (tanda.puedeEditarDatos)
+              IconButton(
+                key: const Key('btn_editar_tanda'),
+                tooltip: 'Editar nombre y descripción',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: provider.editando ? null : () => _editarTanda(context, tanda),
               ),
+            if (tanda.esOrganizador && (tanda.inviteCode?.isNotEmpty ?? false))
+              IconButton(
+                key: const Key('btn_detalle_compartir'),
+                tooltip: 'Compartir código',
+                icon: const Icon(Icons.share_rounded),
+                onPressed: () => context.push(RouteNames.compartirCodigo, extra: tanda),
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            // Cabecera compacta fija (Propuesta A)
+            _HeroCompacto(tanda: tanda, calendario: calendario),
+
+            // Barra de 3 pestañas limpias
+            Container(
+              color: Colors.white,
+              child: TabBar(
+                labelColor: AppColors.primaryDark,
+                unselectedLabelColor: AppColors.textSecondary,
+                labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13.5),
+                indicatorColor: AppColors.primary,
+                indicatorWeight: 3,
+                dividerColor: AppColors.border,
+                tabs: [
+                  const Tab(key: Key('tab_detalle_mios'), text: 'Mis números'),
+                  Tab(
+                    key: const Key('tab_detalle_turnos'),
+                    text: 'Turnos (${tanda.totalParticipantes})',
+                  ),
+                  const Tab(key: Key('tab_detalle_agenda'), text: 'Agenda'),
+                ],
+              ),
+            ),
+
+            // Contenido limpio por pestaña
+            Expanded(
+              child: TabBarView(
+                children: [
+                  // Pestaña 1: Mis números + Acción prioritaria + Reglas
+                  RefreshIndicator(
+                    onRefresh: () => _recargar(context),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                      children: [
+                        _AvisoEstado(tanda: tanda),
+                        if (provider.errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            provider.errorMessage!,
+                            key: const Key('detalle_error'),
+                            style: const TextStyle(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        _MisNumeros(
+                          tanda: tanda,
+                          onPagar: (n) => _pagar(context, tanda, n),
+                          onReemplazarComprobante: (n) => _pagar(
+                            context,
+                            tanda,
+                            n,
+                            idPagoPendienteReemplazo: n.idPayment,
+                          ),
+                          onConfirmarRecepcion: (n) => _confirmarRecepcion(context, n),
+                        ),
+                        if (tanda.aceptaNumeros) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            key: const Key('btn_apartar_numeros'),
+                            onPressed: () => _apartarNumeros(context, tanda),
+                            icon: const Icon(Icons.add_circle_outline_rounded),
+                            label: Text(
+                              tanda.misNumeros.isEmpty
+                                  ? 'Apartar mis números'
+                                  : 'Apartar más números',
+                            ),
+                          ),
+                        ],
+                        if (tanda.esOrganizador && tanda.esPendiente) ...[
+                          const SizedBox(height: 12),
+                          _BotonIniciar(
+                            tanda: tanda,
+                            iniciando: provider.iniciando,
+                            onIniciar: () => _iniciar(context),
+                          ),
+                        ],
+                        if (tanda.esOrganizador && tanda.esActiva) ...[
+                          const SizedBox(height: 12),
+                          _TurnoVigente(
+                            tanda: tanda,
+                            onRegistrar: (n) => _registrarEntrega(context, tanda, n),
+                            onVerEntregaEnviada: (n) =>
+                                _confirmarRecepcion(context, n, vistaOrganizador: true),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        _ReglasCompactas(tanda: tanda),
+                      ],
+                    ),
+                  ),
+
+                  // Pestaña 2: Turnos y Control
+                  RefreshIndicator(
+                    onRefresh: () => _recargar(context),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                      children: [
+                        if (tanda.esOrganizador && provider.seguimiento?.turnoVigente != null) ...[
+                          _TarjetaCobroVigenteResumen(
+                            turno: provider.seguimiento!.turnoVigente!,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (tanda.esOrganizador) ...[
+                          OutlinedButton.icon(
+                            key: const Key('btn_ver_seguimiento'),
+                            onPressed: () async {
+                              await context.push(
+                                RouteNames.seguimientoTandaDe(tanda.id),
+                                extra: tanda,
+                              );
+                              if (context.mounted) await _recargar(context);
+                            },
+                            icon: const Icon(Icons.fact_check_outlined),
+                            label: const Text('Ver quién ha pagado (panel completo)'),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        _TablaNumeros(tanda: tanda),
+                      ],
+                    ),
+                  ),
+
+                  // Pestaña 3: Agenda (Calendario + Historial)
+                  RefreshIndicator(
+                    onRefresh: () => _recargar(context),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                      children: [
+                        if (calendario != null && calendario.turnos.isNotEmpty) ...[
+                          _CalendarioTurnosCard(
+                            tanda: tanda,
+                            calendario: calendario,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        OutlinedButton.icon(
+                          key: const Key('btn_ver_historial'),
+                          onPressed: () =>
+                              context.push(RouteNames.historialTandaDe(tanda.id), extra: tanda),
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          label: const Text('Ver historial de pagos y cobros'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Tarjeta que muestra el progreso de la tanda y el número asignado al usuario (AP-06).
-class _TarjetaProgresoYNumero extends StatelessWidget {
+/// Cabecera compacta con gradiente Teal: bolsa por turno, código, estado y barra de progreso.
+class _HeroCompacto extends StatelessWidget {
   final TandaEntity tanda;
   final CalendarioTanda? calendario;
 
-  const _TarjetaProgresoYNumero({
-    required this.tanda,
-    required this.calendario,
-  });
+  const _HeroCompacto({required this.tanda, required this.calendario});
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +393,6 @@ class _TarjetaProgresoYNumero extends StatelessWidget {
     final progreso = totalTurnos > 0 ? completados / totalTurnos : 0.0;
     final porcentaje = (progreso * 100).round();
 
-    // Buscar próxima fecha de cobro del usuario en el calendario
     TurnoCalendario? proximoCobroUsuario;
     if (calendario != null && numerosUsuario.isNotEmpty) {
       for (final t in calendario!.turnos) {
@@ -326,396 +403,305 @@ class _TarjetaProgresoYNumero extends StatelessWidget {
       }
     }
 
-    return Card(
+    return Container(
       key: const Key('tarjeta_progreso_tanda'),
-      color: AppColors.surfaceLight,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.confirmation_number_outlined, color: AppColors.primary, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Número asignado: $etiquetaNumero',
-                        key: const Key('numero_asignado_usuario'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColors.primaryDark, AppColors.primary],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bolsa por turno · ${formatearMonedaMxn(tanda.monto * tanda.totalParticipantes)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Cuota ${formatearMonedaMxn(tanda.monto)} · ${tanda.periodo.toUpperCase()}'
+                      '${(tanda.inviteCode?.isNotEmpty ?? false) ? ' · ${tanda.inviteCode}' : ''}',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                Text(
-                  '$porcentaje%',
-                  key: const Key('porcentaje_progreso_tanda'),
+              ),
+              Container(
+                key: const Key('detalle_estado'),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  tanda.estado.toUpperCase(),
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: AppColors.primary,
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
                   ),
                 ),
-              ],
-            ),
-            if (proximoCobroUsuario != null) ...[
-              const SizedBox(height: 10),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Número asignado: $etiquetaNumero',
+                  key: const Key('numero_asignado_usuario'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const Spacer(),
               Text(
-                'Tu fecha de cobro: ${proximoCobroUsuario.fechaCobro} (${formatearMonedaMxn(proximoCobroUsuario.montoAEsperar)})',
-                key: const Key('fecha_cobro_usuario'),
+                '$porcentaje%',
+                key: const Key('porcentaje_progreso_tanda'),
                 style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondaryLight,
-                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
-            const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                key: const Key('barra_progreso_tanda'),
-                value: progreso,
-                minHeight: 8,
-                backgroundColor: AppColors.border,
-                color: AppColors.primary,
-              ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              key: const Key('barra_progreso_tanda'),
+              value: progreso,
+              minHeight: 6,
+              backgroundColor: Colors.white24,
+              color: Colors.white,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Progreso de la tanda: $completados de $totalTurnos turnos completados',
-              key: const Key('texto_progreso_tanda'),
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textSecondaryLight,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Calendario interactivo (`table_calendar`) con marcadores de fechas de pago y cobro (AP-06).
-class _CalendarioTurnosCard extends StatefulWidget {
-  final TandaEntity tanda;
-  final CalendarioTanda calendario;
-
-  const _CalendarioTurnosCard({
-    required this.tanda,
-    required this.calendario,
-  });
-
-  @override
-  State<_CalendarioTurnosCard> createState() => _CalendarioTurnosCardState();
-}
-
-class _CalendarioTurnosCardState extends State<_CalendarioTurnosCard> {
-  late DateTime _focusedDay;
-  DateTime? _selectedDay;
-
-  @override
-  void initState() {
-    super.initState();
-    final primerFecha = widget.calendario.turnos
-        .map((t) => t.fechaDate)
-        .whereType<DateTime>()
-        .firstOrNull;
-    _focusedDay = primerFecha ?? DateTime.utc(2026, 1, 1);
-    _selectedDay = _focusedDay;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final fechas = widget.calendario.turnos
-        .map((t) => t.fechaDate)
-        .whereType<DateTime>()
-        .toList();
-
-    final firstDay = fechas.isNotEmpty
-        ? DateTime.utc(fechas.first.year - 1, 1, 1)
-        : DateTime.utc(2024, 1, 1);
-    final lastDay = fechas.isNotEmpty
-        ? DateTime.utc(fechas.last.year + 1, 12, 31)
-        : DateTime.utc(2030, 12, 31);
-
-    final focused = _focusedDay.isBefore(firstDay)
-        ? firstDay
-        : (_focusedDay.isAfter(lastDay) ? lastDay : _focusedDay);
-
-    final misNumerosSet = <int>{
-      for (final n in widget.tanda.misNumeros) n.numberValue,
-      if (widget.tanda.numeroTurnoUsuario != null) widget.tanda.numeroTurnoUsuario!,
-    };
-
-    final turnosDiaSeleccionado = _selectedDay != null
-        ? widget.calendario.turnosEnDia(_selectedDay!)
-        : const <TurnoCalendario>[];
-
-    return Card(
-      key: const Key('calendario_turnos_tanda'),
-      color: AppColors.surfaceLight,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Calendario de turnos',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            const Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _LeyendaMarcador(
-                  key: Key('leyenda_fecha_pago'),
-                  color: AppColors.primary,
-                  etiqueta: 'Fecha de pago',
-                ),
-                _LeyendaMarcador(
-                  key: Key('leyenda_fecha_cobro'),
-                  color: AppColors.secondary,
-                  etiqueta: 'Fecha de cobro',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TableCalendar<TurnoCalendario>(
-              locale: 'es_MX',
-              firstDay: firstDay,
-              lastDay: lastDay,
-              focusedDay: focused,
-              selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-              availableCalendarFormats: const {
-                CalendarFormat.month: 'Mes',
-              },
-              headerStyle: const HeaderStyle(
-                formatButtonVisible: false,
-                titleCentered: true,
-              ),
-              eventLoader: (day) => widget.calendario.turnosEnDia(day),
-              onDaySelected: (selectedDay, focusedDay) {
-                setState(() {
-                  _selectedDay = selectedDay;
-                  _focusedDay = focusedDay;
-                });
-              },
-              onPageChanged: (focusedDay) {
-                _focusedDay = focusedDay;
-              },
-              calendarBuilders: CalendarBuilders<TurnoCalendario>(
-                markerBuilder: (context, day, events) {
-                  if (events.isEmpty) return null;
-                  final turno = events.first;
-                  final esMiCobro = misNumerosSet.contains(turno.numero);
-                  return Positioned(
-                    bottom: 2,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          key: Key('marcador_pago_${turno.fechaCobro}'),
-                          width: 7,
-                          height: 7,
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        if (!turno.esNumeroMuerto)
-                          Container(
-                            key: Key('marcador_cobro_${turno.fechaCobro}'),
-                            width: esMiCobro ? 9 : 7,
-                            height: esMiCobro ? 9 : 7,
-                            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                            decoration: BoxDecoration(
-                              color: esMiCobro ? AppColors.success : AppColors.secondary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (turnosDiaSeleccionado.isNotEmpty) ...[
-              const Divider(height: 20),
-              for (final t in turnosDiaSeleccionado)
-                Container(
-                  key: Key('detalle_turno_${t.numero}'),
-                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: t.esNumeroMuerto ? AppColors.textSecondaryLight : AppColors.primary,
-                        child: Text(
-                          '#${t.numero}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              t.esNumeroMuerto
-                                  ? 'Turno #${t.turno}: Número muerto (caja)'
-                                  : 'Turno #${t.turno} • Cobra #${t.numero}${t.nombreUsuario != null ? ' (${t.nombreUsuario})' : ''}',
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              'Fecha: ${t.fechaCobro} • Monto: ${formatearMonedaMxn(t.montoAEsperar)}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.textSecondaryLight,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LeyendaMarcador extends StatelessWidget {
-  final Color color;
-  final String etiqueta;
-
-  const _LeyendaMarcador({
-    super.key,
-    required this.color,
-    required this.etiqueta,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          etiqueta,
-          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
-        ),
-      ],
-    );
-  }
-}
-
-class _Resumen extends StatelessWidget {
-  final TandaEntity tanda;
-
-  const _Resumen({required this.tanda});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.surfaceLight,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    tanda.inviteCode ?? '',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-                Chip(
-                  key: const Key('detalle_estado'),
-                  label: Text(tanda.estado.toUpperCase()),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-            if (tanda.descripcion != null && tanda.descripcion!.trim().isNotEmpty) ...[
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
               Text(
-                tanda.descripcion!.trim(),
-                key: const Key('detalle_descripcion'),
-                style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondaryLight),
+                'Progreso: $completados de $totalTurnos turnos',
+                key: const Key('texto_progreso_tanda'),
+                style: const TextStyle(fontSize: 11.5, color: Colors.white70),
               ),
-              const SizedBox(height: 10),
+              if (proximoCobroUsuario != null)
+                Text(
+                  'Cobro: ${proximoCobroUsuario.fechaCobro}',
+                  key: const Key('fecha_cobro_usuario'),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
             ],
-            _Fila('Cuota por número', formatearMonedaMxn(tanda.monto)),
-            _Fila('Periodicidad', tanda.periodo.toUpperCase()),
-            _Fila('Números', '${tanda.totalParticipantes}'),
-            _Fila('Cobro por turno', formatearMonedaMxn(tanda.monto * tanda.totalParticipantes)),
-            if (tanda.startDate != null) _Fila('Inicio', tanda.startDate!.split('T').first),
-            if (tanda.endDate != null) _Fila('Último turno', tanda.endDate!.split('T').first),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReglasCompactas extends StatelessWidget {
+  final TandaEntity tanda;
+
+  const _ReglasCompactas({required this.tanda});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Detalles y reglas',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+          ),
+          if (tanda.descripcion != null && tanda.descripcion!.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              tanda.descripcion!.trim(),
+              key: const Key('detalle_descripcion'),
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
           ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _ReglaChip('Cuota ${formatearMonedaMxn(tanda.monto)}'),
+              _ReglaChip(tanda.periodo.toUpperCase()),
+              _ReglaChip('${tanda.totalParticipantes} números'),
+              if (tanda.startDate != null) _ReglaChip('Inicio ${tanda.startDate!.split('T').first}'),
+              if (tanda.endDate != null) _ReglaChip('Fin ${tanda.endDate!.split('T').first}'),
+              if (tanda.hasDeadNumber == true) const _ReglaChip('Con número muerto'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReglaChip extends StatelessWidget {
+  final String texto;
+
+  const _ReglaChip(this.texto);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        texto,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
         ),
       ),
     );
   }
 }
 
-class _Fila extends StatelessWidget {
+class _TarjetaCobroVigenteResumen extends StatelessWidget {
+  final TurnoVigenteSeguimiento turno;
+
+  const _TarjetaCobroVigenteResumen({required this.turno});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Cobro del turno #${turno.numeroTurno}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                ),
+              ),
+              Text(
+                formatearMonedaMxn(turno.montoAEntregar),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 18),
+          _FilaResumen('Bolsa completa', formatearMonedaMxn(turno.totalTurno)),
+          if (turno.numerosPropiosReceptor > 0)
+            _FilaResumen(
+              'Números propios de quien cobra (${turno.numerosPropiosReceptor})',
+              '-${formatearMonedaMxn(turno.descuentoNumerosPropios)}',
+              rojo: true,
+            ),
+          if (turno.adeudosTurnosAnteriores > 0)
+            _FilaResumen(
+              'Adeudos de turnos anteriores (${turno.adeudosTurnosAnteriores})',
+              '-${formatearMonedaMxn(turno.descuentoAdeudosAnteriores)}',
+              rojo: true,
+            ),
+          if (turno.cuotasNoConfirmadas > 0)
+            _FilaResumen(
+              'Cuotas pendientes de confirmar (${turno.cuotasNoConfirmadas})',
+              '-${formatearMonedaMxn(turno.descuentoCuotasNoConfirmadas > 0 ? turno.descuentoCuotasNoConfirmadas : turno.descuento)}',
+              rojo: true,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilaResumen extends StatelessWidget {
   final String label;
   final String valor;
+  final bool rojo;
 
-  const _Fila(this.label, this.valor);
+  const _FilaResumen(this.label, this.valor, {this.rojo = false});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondaryLight)),
-          Text(valor, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Expanded(
+            child: Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+          ),
+          Text(
+            valor,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: rojo ? AppColors.error : AppColors.textPrimary,
+            ),
+          ),
         ],
       ),
     );
@@ -741,7 +727,8 @@ class _AvisoEstado extends StatelessWidget {
 
     if (tieneEntregaPorConfirmar) {
       titulo = '¡El organizador ya envió tu dinero!';
-      texto = 'Revisa el comprobante abajo y confirma que lo recibiste (o recházalo si hay algún error).';
+      texto =
+          'Revisa el comprobante abajo y confirma que lo recibiste (o recházalo si hay algún error).';
       color = AppColors.success;
       icono = Icons.celebration_rounded;
     } else if (esCobroUsuario) {
@@ -758,7 +745,9 @@ class _AvisoEstado extends StatelessWidget {
       icono = Icons.error_outline_rounded;
     } else if (tanda.esActiva) {
       titulo = 'Tanda en curso';
-      texto = 'La tanda está en curso. Ya puedes registrar los pagos de tus números.';
+      texto = tanda.esOrganizador
+          ? 'Tus pagos y cobros propios se confirman automáticamente.'
+          : 'Ya puedes registrar los pagos de tus números.';
       color = AppColors.primary;
       icono = Icons.info_outline_rounded;
     } else if (tanda.esPendiente) {
@@ -777,16 +766,16 @@ class _AvisoEstado extends StatelessWidget {
 
     return Container(
       key: const Key('detalle_aviso_estado'),
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icono, color: color),
+          Icon(icono, color: color, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -796,8 +785,8 @@ class _AvisoEstado extends StatelessWidget {
                   titulo,
                   style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 14),
                 ),
-                const SizedBox(height: 3),
-                Text(texto, style: const TextStyle(fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(texto, style: const TextStyle(fontSize: 12.5, height: 1.3)),
               ],
             ),
           ),
@@ -825,25 +814,39 @@ class _MisNumeros extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Mis números',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
         if (tanda.misNumeros.isEmpty)
-          const Text(
-            'Aún no tienes números en esta tanda.',
-            style: TextStyle(color: AppColors.textSecondaryLight),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              'Aún no tienes números en esta tanda.',
+              style: TextStyle(color: AppColors.textSecondaryLight),
+            ),
           )
         else
           for (final n in tanda.misNumeros)
-            Card(
+            Container(
               key: Key('mi_numero_${n.numberValue}'),
               margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     leading: CircleAvatar(
                       backgroundColor: n.exentoPorCobro ? AppColors.success : AppColors.primary,
                       child: Text(
@@ -851,17 +854,23 @@ class _MisNumeros extends StatelessWidget {
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    title: Text('Número #${n.numberValue}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    title: Text(
+                      'Número #${n.numberValue}',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
                     subtitle: Text(
                       n.exentoPorCobro
                           ? 'Hoy te toca cobrar: no pagas este turno (se descuenta de tu cobro).'
                           : n.pagoEnRevision
                               ? 'Ya pagaste. Tu pago está siendo analizado por el organizador.'
                               : n.pagoConfirmado
-                                  ? 'El organizador confirmó tu pago.'
+                                  ? (tanda.esOrganizador
+                                      ? 'Pago confirmado automáticamente.'
+                                      : 'El organizador confirmó tu pago.')
                                   : n.pagoRechazado
                                       ? 'Comprobante rechazado. Sube uno nuevo para regularizar.'
                                       : 'Vuelta ${n.roundNumber}',
+                      style: const TextStyle(fontSize: 12.5),
                     ),
                     trailing: n.exentoPorCobro
                         ? Chip(
@@ -932,7 +941,10 @@ class _MisNumeros extends StatelessWidget {
                   if (n.entregado)
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Text('Turno cobrado.', style: TextStyle(color: AppColors.success)),
+                      child: Text(
+                        'Turno cobrado ✓',
+                        style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w600),
+                      ),
                     ),
                 ],
               ),
@@ -942,7 +954,6 @@ class _MisNumeros extends StatelessWidget {
   }
 }
 
-/// Muestra al organizador a quién le toca cobrar y le permite registrar o reemplazar la entrega.
 class _TurnoVigente extends StatelessWidget {
   final TandaEntity tanda;
   final ValueChanged<NumeroTanda> onRegistrar;
@@ -960,6 +971,7 @@ class _TurnoVigente extends StatelessWidget {
       ..sort((a, b) => a.numberValue.compareTo(b.numberValue));
     if (abiertos.isEmpty) return const SizedBox.shrink();
     final turno = abiertos.first;
+    final esTurnoPropioOrg = tanda.misNumeros.any((n) => n.idNumber == turno.idNumber);
 
     if (turno.entregaPorConfirmar) {
       return Column(
@@ -1004,11 +1016,13 @@ class _TurnoVigente extends StatelessWidget {
         ElevatedButton.icon(
           key: const Key('btn_registrar_entrega'),
           onPressed: () => onRegistrar(turno),
-          icon: const Icon(Icons.payments_outlined),
+          icon: Icon(esTurnoPropioOrg ? Icons.verified_rounded : Icons.payments_outlined),
           label: Text(
-            turno.tieneEntregaRechazada
-                ? 'Subir nuevo comprobante del turno #${turno.numberValue}'
-                : 'Registrar entrega del turno #${turno.numberValue}',
+            esTurnoPropioOrg
+                ? 'Registrar mi cobro (turno #${turno.numberValue})'
+                : (turno.tieneEntregaRechazada
+                    ? 'Subir nuevo comprobante del turno #${turno.numberValue}'
+                    : 'Registrar entrega del turno #${turno.numberValue}'),
           ),
         ),
       ],
@@ -1064,37 +1078,312 @@ class _TablaNumeros extends StatelessWidget {
     final porNumero = {
       for (final n in tanda.numeros.where((n) => n.roundNumber == 1)) n.numberValue: n,
     };
-    // El número muerto siempre es el #0; los participantes van de #1 a #N
     final primero = tanda.hasDeadNumber == true ? 0 : 1;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Números de la tanda',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
-        for (var valor = primero; valor <= tanda.totalParticipantes; valor++)
-          ListTile(
-            key: Key('fila_numero_$valor'),
-            dense: true,
-            leading: Text('#$valor', style: const TextStyle(fontWeight: FontWeight.bold)),
-            title: Text(switch (porNumero[valor]) {
-              _ when valor == 0 => 'Número muerto (caja)',
-              null => 'Disponible',
-              final n => n.userName ?? 'Apartado',
-            }),
-            trailing: switch (porNumero[valor]) {
-              final n? when n.exentoPorCobro => const Text(
-                  'Exento',
-                  style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w600),
-                ),
-              final n? when n.pagoConfirmado => const Text('Pagado'),
-              final n? when n.pagoEnRevision => const Text('En revisión'),
-              _ => null,
-            },
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Text(
+              'Números de la tanda',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ),
+          for (var valor = primero; valor <= tanda.totalParticipantes; valor++) ...[
+            if (valor > primero) const Divider(height: 1, indent: 16, endIndent: 16),
+            ListTile(
+              key: Key('fila_numero_$valor'),
+              dense: true,
+              leading: CircleAvatar(
+                radius: 16,
+                backgroundColor: valor == 0
+                    ? AppColors.success.withValues(alpha: 0.14)
+                    : AppColors.primary.withValues(alpha: 0.12),
+                child: Text(
+                  '#$valor',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: valor == 0 ? AppColors.success : AppColors.primaryDark,
+                  ),
+                ),
+              ),
+              title: Text(
+                switch (porNumero[valor]) {
+                  _ when valor == 0 => 'Número muerto (caja)',
+                  null => 'Disponible',
+                  final n => n.userName ?? 'Apartado',
+                },
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: switch (porNumero[valor]) {
+                final n? when n.exentoPorCobro => const Text(
+                    'Exento',
+                    style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700),
+                  ),
+                final n? when n.pagoConfirmado => const Text(
+                    'Pagado',
+                    style: TextStyle(color: AppColors.primaryDark, fontWeight: FontWeight.w700),
+                  ),
+                final n? when n.pagoEnRevision => const Text(
+                    'En revisión',
+                    style: TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600),
+                  ),
+                _ => null,
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarioTurnosCard extends StatefulWidget {
+  final TandaEntity tanda;
+  final CalendarioTanda calendario;
+
+  const _CalendarioTurnosCard({
+    required this.tanda,
+    required this.calendario,
+  });
+
+  @override
+  State<_CalendarioTurnosCard> createState() => _CalendarioTurnosCardState();
+}
+
+class _CalendarioTurnosCardState extends State<_CalendarioTurnosCard> {
+  late DateTime _focusedDay;
+  DateTime? _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    final primerFecha = widget.calendario.turnos
+        .map((t) => t.fechaDate)
+        .whereType<DateTime>()
+        .firstOrNull;
+    _focusedDay = primerFecha ?? DateTime.utc(2026, 1, 1);
+    _selectedDay = _focusedDay;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fechas = widget.calendario.turnos
+        .map((t) => t.fechaDate)
+        .whereType<DateTime>()
+        .toList();
+
+    final firstDay = fechas.isNotEmpty
+        ? DateTime.utc(fechas.first.year - 1, 1, 1)
+        : DateTime.utc(2024, 1, 1);
+    final lastDay = fechas.isNotEmpty
+        ? DateTime.utc(fechas.last.year + 1, 12, 31)
+        : DateTime.utc(2030, 12, 31);
+
+    final focused = _focusedDay.isBefore(firstDay)
+        ? firstDay
+        : (_focusedDay.isAfter(lastDay) ? lastDay : _focusedDay);
+
+    final misNumerosSet = <int>{
+      for (final n in widget.tanda.misNumeros) n.numberValue,
+      if (widget.tanda.numeroTurnoUsuario != null) widget.tanda.numeroTurnoUsuario!,
+    };
+
+    final turnosDiaSeleccionado = _selectedDay != null
+        ? widget.calendario.turnosEnDia(_selectedDay!)
+        : const <TurnoCalendario>[];
+
+    return Container(
+      key: const Key('calendario_turnos_tanda'),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Calendario de turnos',
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            const Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                _LeyendaMarcador(
+                  key: Key('leyenda_fecha_pago'),
+                  color: AppColors.primary,
+                  etiqueta: 'Fecha de pago',
+                ),
+                _LeyendaMarcador(
+                  key: Key('leyenda_fecha_cobro'),
+                  color: AppColors.secondary,
+                  etiqueta: 'Fecha de cobro',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TableCalendar<TurnoCalendario>(
+              locale: 'es_MX',
+              firstDay: firstDay,
+              lastDay: lastDay,
+              focusedDay: focused,
+              selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+              availableCalendarFormats: const {CalendarFormat.month: 'Mes'},
+              headerStyle: const HeaderStyle(formatButtonVisible: false, titleCentered: true),
+              eventLoader: (day) => widget.calendario.turnosEnDia(day),
+              onDaySelected: (selectedDay, focusedDay) {
+                setState(() {
+                  _selectedDay = selectedDay;
+                  _focusedDay = focusedDay;
+                });
+              },
+              onPageChanged: (focusedDay) {
+                _focusedDay = focusedDay;
+              },
+              calendarBuilders: CalendarBuilders<TurnoCalendario>(
+                markerBuilder: (context, day, events) {
+                  if (events.isEmpty) return null;
+                  final turno = events.first;
+                  final esMiCobro = misNumerosSet.contains(turno.numero);
+                  return Positioned(
+                    bottom: 2,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          key: Key('marcador_pago_${turno.fechaCobro}'),
+                          width: 7,
+                          height: 7,
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        if (!turno.esNumeroMuerto)
+                          Container(
+                            key: Key('marcador_cobro_${turno.fechaCobro}'),
+                            width: esMiCobro ? 9 : 7,
+                            height: esMiCobro ? 9 : 7,
+                            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                            decoration: BoxDecoration(
+                              color: esMiCobro ? AppColors.success : AppColors.secondary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (turnosDiaSeleccionado.isNotEmpty) ...[
+              const Divider(height: 20),
+              for (final t in turnosDiaSeleccionado)
+                Container(
+                  key: Key('detalle_turno_${t.numero}'),
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor:
+                            t.esNumeroMuerto ? AppColors.textSecondaryLight : AppColors.primary,
+                        child: Text(
+                          '#${t.numero}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.esNumeroMuerto
+                                  ? 'Turno #${t.turno}: Número muerto (caja)'
+                                  : 'Turno #${t.turno} • Cobra #${t.numero}${t.nombreUsuario != null ? ' (${t.nombreUsuario})' : ''}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              'Fecha: ${t.fechaCobro} • Monto: ${formatearMonedaMxn(t.montoAEsperar)}',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LeyendaMarcador extends StatelessWidget {
+  final Color color;
+  final String etiqueta;
+
+  const _LeyendaMarcador({
+    super.key,
+    required this.color,
+    required this.etiqueta,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          etiqueta,
+          style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
+        ),
       ],
     );
   }

@@ -160,11 +160,14 @@ void main() {
 
     expect(find.byKey(const Key('mi_numero_1')), findsOneWidget);
     expect(find.byKey(const Key('mi_numero_3')), findsOneWidget);
-    expect(find.text('Disponible'), findsOneWidget); // el #2
 
     final pagar = tester.widget<ElevatedButton>(find.byKey(const Key('btn_pagar_numero_1')));
     expect(pagar.onPressed, isNull, reason: 'el pago se habilita hasta que el organizador inicia');
     expect(find.byKey(const Key('btn_apartar_numeros')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tab_detalle_turnos')));
+    await tester.pumpAndSettle();
+    expect(find.text('Disponible'), findsOneWidget); // el #2
   });
 
   testWidgets('el organizador no puede iniciar mientras falten números', (tester) async {
@@ -193,6 +196,8 @@ void main() {
 
   testWidgets('BUG-P4: con número muerto la lista es #0 (caja), #1..#N', (tester) async {
     await _pump(tester, _detalle(status: 'PENDIENTE', disponibles: [2], numeroMuerto: true));
+    await tester.tap(find.byKey(const Key('tab_detalle_turnos')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('fila_numero_0')), findsOneWidget);
     expect(find.text('Número muerto (caja)'), findsOneWidget);
@@ -202,6 +207,8 @@ void main() {
 
   testWidgets('BUG-P4: sin número muerto no existe el #0', (tester) async {
     await _pump(tester, _detalle(status: 'PENDIENTE', disponibles: [2]));
+    await tester.tap(find.byKey(const Key('tab_detalle_turnos')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('fila_numero_0')), findsNothing);
     expect(find.byKey(const Key('fila_numero_1')), findsOneWidget);
@@ -226,11 +233,13 @@ void main() {
 
     expect(find.byKey(const Key('btn_pagar_numero_3')), findsNothing);
     expect(find.byKey(const Key('estado_pago_numero_3')), findsOneWidget);
-    expect(find.text('El organizador confirmó tu pago.'), findsOneWidget);
+    expect(find.text('Pagado'), findsOneWidget);
   });
 
   testWidgets('el organizador tiene acceso a ver quién ha pagado', (tester) async {
     await _pump(tester, _detalle(status: 'ACTIVA'));
+    await tester.tap(find.byKey(const Key('tab_detalle_turnos')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('btn_ver_seguimiento')), findsOneWidget);
   });
@@ -255,6 +264,8 @@ void main() {
       _detalle(status: 'ACTIVA'),
       calendarioRepo: _FakeCalendarioRepo(_calendario()),
     );
+    await tester.tap(find.byKey(const Key('tab_detalle_agenda')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('calendario_turnos_tanda')), findsOneWidget);
     expect(find.byKey(const Key('leyenda_fecha_pago')), findsOneWidget);

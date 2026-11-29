@@ -22,7 +22,7 @@ class EntregaRepositoryImpl implements EntregaRepository {
     required int idNumber,
     required double transferencia,
     required double efectivo,
-    required ComprobanteArchivo evidencia,
+    ComprobanteArchivo? evidencia,
   }) =>
       _ejecutar(
         () async => _entrega(
@@ -32,11 +32,12 @@ class EntregaRepositoryImpl implements EntregaRepository {
               'idNumber': idNumber.toString(),
               'transferAmount': formatearMontoApi(transferencia),
               'cashAmount': formatearMontoApi(efectivo),
-              'file': MultipartFile.fromBytes(
-                evidencia.bytes,
-                filename: evidencia.nombre,
-                contentType: DioMediaType.parse(evidencia.mimeType),
-              ),
+              if (evidencia != null)
+                'file': MultipartFile.fromBytes(
+                  evidencia.bytes,
+                  filename: evidencia.nombre,
+                  contentType: DioMediaType.parse(evidencia.mimeType),
+                ),
             }),
           ))
               .data,

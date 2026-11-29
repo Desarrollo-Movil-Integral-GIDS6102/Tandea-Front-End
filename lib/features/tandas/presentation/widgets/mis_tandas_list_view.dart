@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:tandea/core/constants/app_colors.dart';
 import 'package:tandea/core/routes/route_names.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 import 'package:tandea/features/tandas/presentation/providers/tandas_provider.dart';
 import 'package:tandea/features/tandas/presentation/widgets/tanda_card_item.dart';
@@ -35,6 +36,12 @@ class _MisTandasListViewState extends State<MisTandasListView> {
   @override
   void initState() {
     super.initState();
+    AppSyncBus.instance.addListener(_alSincronizar);
+    _cargar();
+  }
+
+  void _alSincronizar() {
+    if (!mounted) return;
     _cargar();
   }
 
@@ -50,6 +57,7 @@ class _MisTandasListViewState extends State<MisTandasListView> {
 
   @override
   void dispose() {
+    AppSyncBus.instance.removeListener(_alSincronizar);
     _routerDelegate?.removeListener(_alCambiarRuta);
     super.dispose();
   }

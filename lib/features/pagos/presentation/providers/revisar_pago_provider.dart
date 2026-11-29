@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:tandea/core/errors/failures.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/core/utils/result.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_provider.dart';
 import 'package:tandea/features/pagos/domain/entities/pago_entity.dart';
@@ -96,6 +97,7 @@ class RevisarPagoProvider extends ChangeNotifier {
         _pago = data;
         _accion = AccionRevision.ninguna;
         notifyListeners();
+        AppSyncBus.instance.notificarCambio();
         return true;
       },
       failure: (failure) {

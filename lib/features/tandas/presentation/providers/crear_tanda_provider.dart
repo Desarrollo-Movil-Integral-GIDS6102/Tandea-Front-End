@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 import 'package:tandea/features/tandas/domain/services/calcular_plan.dart';
 import 'package:tandea/features/tandas/domain/usecases/crear_tanda_usecase.dart';
@@ -212,6 +213,7 @@ class CrearTandaProvider extends ChangeNotifier {
         _isLoading = false;
         _errorMessage = null;
         notifyListeners();
+        AppSyncBus.instance.notificarCambio(idTanda: tanda.id);
         return true;
       },
       failure: (failure) {

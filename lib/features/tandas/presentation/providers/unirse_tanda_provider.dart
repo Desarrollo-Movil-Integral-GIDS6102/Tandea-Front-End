@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/features/tandas/domain/entities/tanda_entity.dart';
 import 'package:tandea/features/tandas/domain/entities/unirse_tanda_result.dart';
 import 'package:tandea/features/tandas/domain/usecases/obtener_tanda_por_codigo_usecase.dart';
@@ -152,6 +153,7 @@ class UnirseTandaProvider extends ChangeNotifier {
         _isLoading = false;
         _backendError = null;
         notifyListeners();
+        AppSyncBus.instance.notificarCambio(idTanda: joinRes.tanda.id);
         return joinRes;
       },
       failure: (failure) {

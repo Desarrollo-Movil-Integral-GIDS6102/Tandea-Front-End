@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:tandea/core/errors/failures.dart';
+import 'package:tandea/core/services/app_sync_bus.dart';
 import 'package:tandea/core/utils/formato_moneda.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_provider.dart';
 import 'package:tandea/features/pagos/domain/entities/comprobante_archivo.dart';
@@ -188,6 +189,7 @@ class PagoProvider extends ChangeNotifier {
       success: (_) {
         _estado = EstadoCarga.exito;
         notifyListeners();
+        AppSyncBus.instance.notificarCambio();
         return true;
       },
       failure: (failure) {
@@ -247,6 +249,7 @@ class PagoProvider extends ChangeNotifier {
         _pagos = [..._pagos, pago];
         _estado = EstadoCarga.exito;
         notifyListeners();
+        AppSyncBus.instance.notificarCambio();
         return true;
       },
       failure: (failure) {
