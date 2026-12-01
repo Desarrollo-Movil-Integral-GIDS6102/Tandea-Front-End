@@ -24,10 +24,17 @@ class NotificacionRepositoryFake implements NotificacionRepository {
   }
 
   final List<String> tokens = [];
+  int eliminacionesToken = 0;
 
   @override
   Future<Result<void>> registrarTokenFcm(String fcmToken) async {
     tokens.add(fcmToken);
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<void>> eliminarTokenFcm() async {
+    eliminacionesToken++;
     return const Success(null);
   }
 }

@@ -192,6 +192,24 @@ void main() {
       expect(sessionProvider.isAuthenticated, isFalse);
     });
 
+    test('logout ejecuta onBeforeLogout para desvincular FCM antes de borrar la sesión', () async {
+      var desvinculado = false;
+      final providerConHook = AuthProvider(
+        authRepository: mockRepo,
+        sessionProvider: sessionProvider,
+        onBeforeLogout: () async {
+          desvinculado = true;
+        },
+      );
+      mockRepo.loginResult = const Success(testUser);
+      await providerConHook.login('valeria@tandea.app', 'Secret123!');
+
+      await providerConHook.logout();
+
+      expect(desvinculado, isTrue);
+      expect(providerConHook.isAuthenticated, isFalse);
+    });
+
     test('clearError limpia el errorMessage', () async {
       mockRepo.loginResult = const Error(ServerFailure('Error temporal'));
       await authProvider.login('test@tandea.app', '12345678');

@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tandea/core/utils/jwt_payload.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_session_provider.dart';
 import 'package:tandea/features/notificaciones/domain/repositories/notificacion_repository.dart';
 import 'package:tandea/features/notificaciones/presentation/providers/notificacion_provider.dart';
@@ -51,6 +52,7 @@ class PushService {
   }
 
   void _enPrimerPlano(RemoteMessage mensaje) {
+    if (!esNotificacionDeSesionActual(mensaje.data, tokenSync.sesion.token)) return;
     bandeja.cargar();
     final titulo = mensaje.notification?.title;
     final cuerpo = mensaje.notification?.body;
@@ -66,6 +68,7 @@ class PushService {
   }
 
   void _abrir(RemoteMessage mensaje) {
+    if (!esNotificacionDeSesionActual(mensaje.data, tokenSync.sesion.token)) return;
     bandeja.cargar();
     final ruta = rutaDeMensaje(mensaje.data);
     if (ruta != null) router.push(ruta);
@@ -90,6 +93,20 @@ class PushService {
 String? rutaDeMensaje(Map<String, dynamic> data) {
   final ruta = data['route'];
   return ruta is String && ruta.startsWith('/') && !ruta.startsWith('//') ? ruta : null;
+}
+
+/// Verifica que un push entrante corresponda a la cuenta actualmente logueada en el dispositivo.
+/// Evita mostrar notificaciones de otra cuenta (ej. al cambiar entre organizador y participante).
+bool esNotificacionDeSesionActual(Map<String, dynamic> data, String? jwtToken) {
+  if (jwtToken == null || jwtToken.isEmpty) return false;
+  final targetUserId = data['targetUserId'];
+  if (targetUserId is String && targetUserId.isNotEmpty) {
+    final payload = leerPayloadJwt(jwtToken);
+    final sub = payload?['sub'];
+    if (sub == null) return false;
+    return sub.toString() == targetUserId;
+  }
+  return true;
 }
 
 /// Manda el token FCM al backend cuando hay sesión, una vez por token y por sesión.

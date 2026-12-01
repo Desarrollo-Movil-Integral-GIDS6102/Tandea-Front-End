@@ -43,6 +43,14 @@ class NotificacionRepositoryImpl implements NotificacionRepository {
         'Error al registrar el dispositivo para notificaciones',
       );
 
+  @override
+  Future<Result<void>> eliminarTokenFcm() => _ejecutar(
+        () async {
+          await apiClient.delete<dynamic>(ApiConstants.fcmTokenEndpoint);
+        },
+        'Error al desvincular el dispositivo de notificaciones',
+      );
+
   Future<Result<T>> _ejecutar<T>(Future<T> Function() accion, String fallback) async {
     try {
       try {

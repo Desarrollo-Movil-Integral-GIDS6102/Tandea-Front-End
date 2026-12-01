@@ -228,6 +228,9 @@ Future<void> initDependencies() async {
     () => AuthProvider(
       authRepository: sl<AuthRepository>(),
       sessionProvider: sl<AuthSessionProvider>(),
+      onBeforeLogout: () async {
+        await sl<NotificacionRepository>().eliminarTokenFcm();
+      },
     ),
   );
 

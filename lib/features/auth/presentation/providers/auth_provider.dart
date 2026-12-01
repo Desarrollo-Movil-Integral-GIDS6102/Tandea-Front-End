@@ -22,6 +22,7 @@ enum EstadoCarga { inicial, cargando, exito, error }
 class AuthProvider extends ChangeNotifier {
   final AuthRepository authRepository;
   final AuthSessionProvider? sessionProvider;
+  final Future<void> Function()? onBeforeLogout;
 
   AuthStatus _status = AuthStatus.initial;
   UserEntity? _currentUser;
@@ -31,6 +32,7 @@ class AuthProvider extends ChangeNotifier {
   AuthProvider({
     required this.authRepository,
     this.sessionProvider,
+    this.onBeforeLogout,
   });
 
   // ===================== ESTADOS SOLICITADOS =====================
@@ -205,6 +207,13 @@ class AuthProvider extends ChangeNotifier {
 
   /// Cierra la sesión activa y elimina credenciales seguras.
   Future<void> logout() async {
+    if (_currentUser != null && onBeforeLogout != null) {
+      try {
+        await onBeforeLogout!();
+      } catch (_) {
+        // Si no hay red o el token expiró, igual se debe cerrar la sesión local.
+      }
+    }
     await authRepository.logout();
     _currentUser = null;
     _status = AuthStatus.unauthenticated;

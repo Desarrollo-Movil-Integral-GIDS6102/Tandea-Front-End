@@ -10,4 +10,7 @@ abstract class NotificacionRepository {
 
   /// `PATCH /users/me/fcm-token`: el backend manda los push a este dispositivo.
   Future<Result<void>> registrarTokenFcm(String fcmToken);
+
+  /// `DELETE /users/me/fcm-token`: desvincula el dispositivo al cerrar sesión.
+  Future<Result<void>> eliminarTokenFcm();
 }

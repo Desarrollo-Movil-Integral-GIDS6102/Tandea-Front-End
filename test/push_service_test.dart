@@ -1,9 +1,16 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tandea/features/auth/domain/entities/user_role.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_session_provider.dart';
 import 'package:tandea/features/notificaciones/data/services/push_service.dart';
 
 import 'notificacion_repository_fake.dart';
+
+String _jwtConSub(int sub) {
+  final header = base64Url.encode(utf8.encode('{"alg":"HS256","typ":"JWT"}')).replaceAll('=', '');
+  final payload = base64Url.encode(utf8.encode('{"sub":$sub,"role":"usuario"}')).replaceAll('=', '');
+  return '$header.$payload.firma';
+}
 
 void main() {
   group('rutaDeMensaje', () {
@@ -15,6 +22,19 @@ void main() {
       expect(rutaDeMensaje({}), isNull);
       expect(rutaDeMensaje({'route': 'https://otro.sitio'}), isNull);
       expect(rutaDeMensaje({'route': '//otro.sitio/x'}), isNull);
+    });
+  });
+
+  group('esNotificacionDeSesionActual', () {
+    test('rechaza notificaciones cuando no hay sesión iniciada', () {
+      expect(esNotificacionDeSesionActual({'targetUserId': '7'}, null), isFalse);
+      expect(esNotificacionDeSesionActual({}, ''), isFalse);
+    });
+
+    test('acepta notificaciones dirigidas al usuario actual y descarta las de otra cuenta', () {
+      final jwtParticipante = _jwtConSub(7);
+      expect(esNotificacionDeSesionActual({'targetUserId': '7'}, jwtParticipante), isTrue);
+      expect(esNotificacionDeSesionActual({'targetUserId': '99'}, jwtParticipante), isFalse);
     });
   });
 
