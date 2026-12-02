@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:tandea/core/constants/app_colors.dart';
 import 'package:tandea/core/routes/route_names.dart';
-import 'package:tandea/core/utils/uppercase_text_formatter.dart';
+import 'package:tandea/core/utils/invite_code_text_formatter.dart';
 import 'package:tandea/features/tandas/presentation/providers/unirse_tanda_provider.dart';
 
 /// Pantalla para unirse a una tanda activa mediante código de invitación.
@@ -27,13 +26,16 @@ class _UnirseTandaScreenState extends State<UnirseTandaScreen> {
   @override
   void initState() {
     super.initState();
-    _codeController = TextEditingController(text: widget.initialCode ?? '');
+    final inicialFormateado = widget.initialCode != null && widget.initialCode!.isNotEmpty
+        ? InviteCodeTextFormatter.formatear(widget.initialCode!)
+        : '';
+    _codeController = TextEditingController(text: inicialFormateado);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<UnirseTandaProvider>();
       provider.clearErrors();
-      if (widget.initialCode != null && widget.initialCode!.isNotEmpty) {
-        provider.setInviteCode(widget.initialCode!);
+      if (inicialFormateado.isNotEmpty) {
+        provider.setInviteCode(inicialFormateado);
       }
     });
   }
@@ -178,10 +180,8 @@ class _UnirseTandaScreenState extends State<UnirseTandaScreen> {
                                 letterSpacing: 4.0,
                                 color: AppColors.primary,
                               ),
-                              inputFormatters: [
-                                UpperCaseTextFormatter(),
-                                LengthLimitingTextInputFormatter(UnirseTandaProvider.codigoMaxLength),
-                                FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\-]')),
+                              inputFormatters: const [
+                                InviteCodeTextFormatter(),
                               ],
                               decoration: InputDecoration(
                                 hintText: 'TND-7K9A2B',

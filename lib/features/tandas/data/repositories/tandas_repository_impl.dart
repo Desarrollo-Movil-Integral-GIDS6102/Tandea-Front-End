@@ -224,4 +224,20 @@ class TandasRepositoryImpl implements TandasRepository {
       return Error(ServerFailure('Error al salir de la tanda: $e'));
     }
   }
+
+  @override
+  Future<Result<int>> liberarNumero(String idTanda, int idNumber) async {
+    try {
+      final restantes = await remoteDataSource.liberarNumero(idTanda, idNumber);
+      return Success(restantes);
+    } on UnauthorizedException catch (e) {
+      return Error(UnauthorizedFailure(e.message));
+    } on NetworkException catch (e) {
+      return Error(NetworkFailure(e.message));
+    } on ServerException catch (e) {
+      return Error(ServerFailure(e.message, statusCode: e.statusCode));
+    } catch (e) {
+      return Error(ServerFailure('Error al liberar el número: $e'));
+    }
+  }
 }

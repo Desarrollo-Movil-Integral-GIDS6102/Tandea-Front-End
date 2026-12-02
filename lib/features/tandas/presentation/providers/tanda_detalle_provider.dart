@@ -210,4 +210,36 @@ class TandaDetalleProvider extends ChangeNotifier {
     }
     return ok;
   }
+
+  /// Libera un número específico del usuario mientras la tanda esté en estado PENDIENTE.
+  /// Retorna la cantidad de números restantes (o `null` si falló).
+  Future<int?> liberarNumero(int idNumber) async {
+    final actual = _tanda;
+    if (actual == null || _iniciando) return null;
+
+    _iniciando = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await tandasRepository.liberarNumero(actual.id, idNumber);
+    final restantes = result.when<int?>(
+      success: (n) => n,
+      failure: (failure) {
+        _errorMessage = failure.message;
+        return null;
+      },
+    );
+    _iniciando = false;
+    if (restantes != null) {
+      AppSyncBus.instance.notificarCambio(idTanda: actual.id);
+      if (restantes > 0 || actual.esOrganizador) {
+        await cargar(actual.id);
+      } else {
+        notifyListeners();
+      }
+    } else {
+      notifyListeners();
+    }
+    return restantes;
+  }
 }

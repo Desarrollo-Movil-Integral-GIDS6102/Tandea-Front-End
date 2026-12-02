@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:tandea/core/errors/failures.dart';
 import 'package:tandea/core/routes/route_names.dart';
+import 'package:tandea/core/utils/invite_code_text_formatter.dart';
 import 'package:tandea/core/utils/result.dart';
 import 'package:tandea/core/utils/uppercase_text_formatter.dart';
 import 'package:tandea/features/tandas/domain/entities/seguimiento_tanda.dart';
@@ -81,6 +82,9 @@ class MockUnirseTandasRepository implements TandasRepository {
   Future<Result<int>> salirDeTanda(String id) async => const Success(1);
 
   @override
+  Future<Result<int>> liberarNumero(String idTanda, int idNumber) async => const Success(0);
+
+  @override
   Future<Result<TandaEntity>> actualizarTanda(String id, {required String nombre, String? descripcion}) async =>
       getTandaById(id);
 
@@ -137,6 +141,32 @@ void main() {
 
       final result = formatter.formatEditUpdate(oldValue, newValue);
       expect(result.text, equals('TND-7K9A2B'));
+    });
+  });
+
+  group('InviteCodeTextFormatter Tests', () {
+    const formatter = InviteCodeTextFormatter();
+
+    test('agrega automáticamente el guión al escribir el 3er carácter', () {
+      const oldValue = TextEditingValue(text: 'TN');
+      const newValue = TextEditingValue(text: 'tnd');
+      final result = formatter.formatEditUpdate(oldValue, newValue);
+      expect(result.text, equals('TND-'));
+    });
+
+    test('formatea códigos pegados sin guión y limita a 10 caracteres', () {
+      final result = formatter.formatEditUpdate(
+        TextEditingValue.empty,
+        const TextEditingValue(text: 'tnd7k9a2b99'),
+      );
+      expect(result.text, equals('TND-7K9A2B'));
+    });
+
+    test('permite borrar el guión con Backspace sin quedar atrapado', () {
+      const oldValue = TextEditingValue(text: 'TND-');
+      const newValue = TextEditingValue(text: 'TND');
+      final result = formatter.formatEditUpdate(oldValue, newValue);
+      expect(result.text, equals('TND'));
     });
   });
 

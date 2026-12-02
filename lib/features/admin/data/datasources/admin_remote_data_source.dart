@@ -25,6 +25,22 @@ abstract class AdminRemoteDataSource {
     String? motivo,
   });
 
+  Future<List<AdminUsuarioModel>> listarAdministradores({
+    String? q,
+    bool? active,
+  });
+
+  Future<AdminUsuarioModel> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  });
+
+  Future<AdminUsuarioModel> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  });
+
   Future<List<TandaModel>> listarTandasAdmin({
     String? search,
     String? status,
@@ -127,6 +143,95 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
       NetworkErrorHandler.handleDioException(
         e,
         fallbackMessage: 'Error al suspender al usuario',
+      );
+    }
+  }
+
+  @override
+  Future<List<AdminUsuarioModel>> listarAdministradores({
+    String? q,
+    bool? active,
+  }) async {
+    try {
+      final queryParams = <String, dynamic>{};
+      if (q != null && q.trim().isNotEmpty) {
+        queryParams['q'] = q.trim();
+      }
+      if (active != null) {
+        queryParams['active'] = active.toString();
+      }
+
+      final response = await apiClient.get<dynamic>(
+        ApiConstants.adminAdministradoresEndpoint,
+        queryParameters: queryParams.isEmpty ? null : queryParams,
+      );
+      final lista = _extraerLista(response.data);
+      return lista.map(AdminUsuarioModel.fromJson).toList();
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al consultar la lista de administradores',
+      );
+    }
+  }
+
+  @override
+  Future<AdminUsuarioModel> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  }) async {
+    try {
+      final response = await apiClient.post<dynamic>(
+        ApiConstants.adminAdministradoresEndpoint,
+        data: <String, dynamic>{
+          'name': name.trim(),
+          'lastName': lastName.trim(),
+          'email': email.trim().toLowerCase(),
+        },
+      );
+      final raw = response.data;
+      if (raw is Map<String, dynamic>) {
+        final data = raw['data'] is Map<String, dynamic>
+            ? raw['data'] as Map<String, dynamic>
+            : raw;
+        return AdminUsuarioModel.fromJson(data);
+      }
+      throw const ServerException(
+        message: 'Formato de respuesta inválido al crear al administrador.',
+      );
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al crear el administrador',
+      );
+    }
+  }
+
+  @override
+  Future<AdminUsuarioModel> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  }) async {
+    try {
+      final response = await apiClient.patch<dynamic>(
+        ApiConstants.adminCambiarEstadoAdminEndpoint(idUser),
+        data: <String, dynamic>{'active': active},
+      );
+      final raw = response.data;
+      if (raw is Map<String, dynamic>) {
+        final data = raw['data'] is Map<String, dynamic>
+            ? raw['data'] as Map<String, dynamic>
+            : raw;
+        return AdminUsuarioModel.fromJson(data);
+      }
+      throw const ServerException(
+        message: 'Formato de respuesta inválido al actualizar el estado del administrador.',
+      );
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al cambiar el estado del administrador',
       );
     }
   }

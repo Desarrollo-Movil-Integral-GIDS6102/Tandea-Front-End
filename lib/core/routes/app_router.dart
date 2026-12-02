@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:tandea/core/routes/route_names.dart';
 import 'package:tandea/features/admin/domain/entities/admin_disputa_entity.dart';
 import 'package:tandea/features/admin/presentation/providers/admin_provider.dart';
+import 'package:tandea/features/admin/presentation/screens/admin_administradores_screen.dart';
 import 'package:tandea/features/admin/presentation/screens/admin_caso_detalle_screen.dart';
 import 'package:tandea/features/admin/presentation/screens/admin_dashboard_screen.dart';
+import 'package:tandea/features/admin/presentation/screens/admin_navigation_screen.dart';
 import 'package:tandea/features/auth/presentation/providers/auth_session_provider.dart';
 import 'package:tandea/features/auth/presentation/providers/perfil_provider.dart';
 import 'package:tandea/features/auth/presentation/screens/cambiar_password_screen.dart';
@@ -66,8 +68,11 @@ class AppRouter {
         }
       }
 
-      // Si el rol es Admin Global, el flujo redirige hacia /admin
+      // Si el rol es Admin Global, el flujo redirige siempre a su shell administrativo
       if (session.isAdminGlobal) {
+        if (loc == RouteNames.perfil) {
+          return RouteNames.adminPerfil;
+        }
         if (loc == RouteNames.initial ||
             loc == RouteNames.tandas ||
             loc == RouteNames.tandasParticipante ||
@@ -75,8 +80,11 @@ class AppRouter {
           return RouteNames.admin;
         }
       } else {
-        // Si es usuario normal, la ruta raíz o /tandas redirige a la pestaña de participante
-        if (loc == RouteNames.initial || loc == RouteNames.tandas) {
+        // Si es usuario normal, la ruta raíz, /tandas o rutas exclusivas de admin redirigen a participante
+        if (loc == RouteNames.initial ||
+            loc == RouteNames.tandas ||
+            loc == RouteNames.adminAdministradores ||
+            loc == RouteNames.adminPerfil) {
           return RouteNames.tandasParticipante;
         }
       }
@@ -249,17 +257,56 @@ class AppRouter {
         },
       ),
 
-      GoRoute(
-        path: RouteNames.admin,
-        builder: (context, state) {
-          if (sl.isRegistered<AdminProvider>()) {
-            return ChangeNotifierProvider<AdminProvider>(
-              create: (_) => sl<AdminProvider>(),
-              child: const AdminDashboardScreen(),
-            );
-          }
-          return const AdminDashboardScreen();
+      // Flujo del Administrador Global con BottomNavigationBar propio (Panel / Admins / Perfil)
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AdminNavigationScreen(navigationShell: navigationShell);
         },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: RouteNames.admin,
+                builder: (context, state) {
+                  if (sl.isRegistered<AdminProvider>()) {
+                    return ChangeNotifierProvider<AdminProvider>(
+                      create: (_) => sl<AdminProvider>(),
+                      child: const AdminDashboardScreen(),
+                    );
+                  }
+                  return const AdminDashboardScreen();
+                },
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: RouteNames.adminAdministradores,
+                builder: (context, state) {
+                  if (sl.isRegistered<AdminProvider>()) {
+                    return ChangeNotifierProvider<AdminProvider>(
+                      create: (_) => sl<AdminProvider>(),
+                      child: const AdminAdministradoresScreen(),
+                    );
+                  }
+                  return const AdminAdministradoresScreen();
+                },
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: RouteNames.adminPerfil,
+                builder: (context, state) => ChangeNotifierProvider(
+                  create: (_) => sl<PerfilProvider>()..cargar(),
+                  child: const PerfilScreen(),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
 
       GoRoute(

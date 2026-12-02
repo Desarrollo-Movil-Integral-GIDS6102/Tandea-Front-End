@@ -177,15 +177,72 @@ class TandaDetalleScreen extends StatelessWidget {
     ));
   }
 
+  Future<void> _liberarNumeroIndividual(
+    BuildContext context,
+    TandaEntity tanda,
+    NumeroTanda numero,
+  ) async {
+    final esUltimoDeParticipante = !tanda.esOrganizador && tanda.misNumeros.length <= 1;
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('dialog_liberar_numero'),
+        title: Text('¿Liberar el número #${numero.numberValue}?'),
+        content: Text(
+          esUltimoDeParticipante
+              ? 'El número #${numero.numberValue} quedará libre para otros participantes y saldrás de "${tanda.nombre}".'
+              : 'El número #${numero.numberValue} quedará disponible nuevamente para cualquier participante.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            key: const Key('btn_confirmar_liberar_numero'),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sí, liberar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !context.mounted) return;
+
+    final provider = context.read<TandaDetalleProvider>();
+    final restantes = await provider.liberarNumero(numero.idNumber);
+    if (!context.mounted) return;
+
+    final ok = restantes != null;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+        ok
+            ? (restantes == 0 && !tanda.esOrganizador
+                ? 'Liberaste tu número #${numero.numberValue} y saliste de la tanda.'
+                : 'El número #${numero.numberValue} quedó disponible nuevamente.')
+            : (provider.errorMessage ?? 'No se pudo liberar el número'),
+      ),
+      backgroundColor: ok ? AppColors.success : AppColors.error,
+    ));
+
+    if (ok && restantes == 0 && !tanda.esOrganizador && context.canPop()) {
+      context.pop();
+    }
+  }
+
   Future<void> _salirDeTanda(BuildContext context, TandaEntity tanda) async {
     final confirmado = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tanda.esOrganizador ? '¿Liberar tus números?' : '¿Salir de esta tanda?'),
+        title: Text(
+          tanda.esOrganizador
+              ? '¿Liberar tus números?'
+              : '¿Liberar tus números y salir?',
+        ),
         content: Text(
           tanda.esOrganizador
               ? 'Tus números apartados quedarán libres para otros participantes (seguirás siendo el organizador).'
-              : 'Tus números apartados quedarán disponibles nuevamente y saldrás de "${tanda.nombre}".',
+              : 'Todos tus números apartados quedarán disponibles nuevamente y saldrás de "${tanda.nombre}".',
         ),
         actions: [
           TextButton(
@@ -195,7 +252,7 @@ class TandaDetalleScreen extends StatelessWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(tanda.esOrganizador ? 'Liberar números' : 'Sí, salir'),
+            child: Text(tanda.esOrganizador ? 'Liberar números' : 'Liberar y salir'),
           ),
         ],
       ),
@@ -339,6 +396,7 @@ class TandaDetalleScreen extends StatelessWidget {
                         const SizedBox(height: 16),
                         _MisNumeros(
                           tanda: tanda,
+                          cargandoAccion: provider.iniciando,
                           onPagar: (n) => _pagar(context, tanda, n),
                           onReemplazarComprobante: (n) => _pagar(
                             context,
@@ -347,6 +405,7 @@ class TandaDetalleScreen extends StatelessWidget {
                             idPagoPendienteReemplazo: n.idPayment,
                           ),
                           onConfirmarRecepcion: (n) => _confirmarRecepcion(context, n),
+                          onLiberarNumero: (n) => _liberarNumeroIndividual(context, tanda, n),
                         ),
                         if (tanda.aceptaNumeros) ...[
                           const SizedBox(height: 12),
@@ -376,7 +435,9 @@ class TandaDetalleScreen extends StatelessWidget {
                             label: Text(
                               tanda.esOrganizador
                                   ? 'Liberar mis números apartados'
-                                  : 'Salir de la tanda',
+                                  : (tanda.misNumeros.length > 1
+                                      ? 'Liberar todos mis números y salir'
+                                      : 'Liberar mi número y salir'),
                             ),
                           ),
                         ],
@@ -911,15 +972,19 @@ class _AvisoEstado extends StatelessWidget {
 
 class _MisNumeros extends StatelessWidget {
   final TandaEntity tanda;
+  final bool cargandoAccion;
   final ValueChanged<NumeroTanda> onPagar;
   final ValueChanged<NumeroTanda> onReemplazarComprobante;
   final ValueChanged<NumeroTanda> onConfirmarRecepcion;
+  final ValueChanged<NumeroTanda> onLiberarNumero;
 
   const _MisNumeros({
     required this.tanda,
+    required this.cargandoAccion,
     required this.onPagar,
     required this.onReemplazarComprobante,
     required this.onConfirmarRecepcion,
+    required this.onLiberarNumero,
   });
 
   @override
@@ -1013,6 +1078,25 @@ class _MisNumeros extends StatelessWidget {
                                 child: Text(n.pagoRechazado ? 'Subir nuevo' : 'Pagar'),
                               ),
                   ),
+                  if (tanda.esPendiente)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: Key('btn_liberar_numero_${n.numberValue}'),
+                          onPressed: cargandoAccion ? null : () => onLiberarNumero(n),
+                          icon: const Icon(Icons.remove_circle_outline_rounded, size: 16),
+                          label: const Text('Liberar este número'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.error,
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (n.pagoRechazado && (n.motivoRechazoPago?.isNotEmpty ?? false))
                     Container(
                       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),

@@ -131,7 +131,8 @@ class _Encabezado extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titulo = nombre ?? 'Pago #${pago.idPayment}';
+    final titulo = nombre ??
+        (numeroTurno != null ? 'Pago del turno $numeroTurno' : 'Comprobante de pago');
     final subtitulo = [if (numeroTurno != null) 'Turno $numeroTurno', pago.metodoPago.etiqueta].join(' · ');
 
     return Row(
@@ -756,8 +757,29 @@ class _HistorialIntentosRevision extends StatelessWidget {
     required this.idActual,
   });
 
+  String _formatearFecha(DateTime fecha) {
+    final local = fecha.toLocal();
+    String dos(int n) => n.toString().padLeft(2, '0');
+    return '${dos(local.day)}/${dos(local.month)}/${local.year} ${dos(local.hour)}:${dos(local.minute)}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Numeración cronológica de intentos (1, 2, 3...) en vez del ID interno de la base de datos
+    final ordenados = List<PagoEntity>.from(intentos)
+      ..sort((a, b) {
+        final fa = a.createdAt;
+        final fb = b.createdAt;
+        if (fa != null && fb != null) {
+          final cmp = fa.compareTo(fb);
+          if (cmp != 0) return cmp;
+        }
+        return a.idPayment.compareTo(b.idPayment);
+      });
+    final numeroPorId = <int, int>{
+      for (var i = 0; i < ordenados.length; i++) ordenados[i].idPayment: i + 1,
+    };
+
     final anteriores = intentos.where((p) => p.idPayment != idActual).toList();
     if (anteriores.isEmpty) return const SizedBox.shrink();
 
@@ -791,12 +813,32 @@ class _HistorialIntentosRevision extends StatelessWidget {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Pago #${item.idPayment} · ${formatearMonedaMxn(item.totalAmount)} (${item.metodoPago.etiqueta})',
+                          'Intento #${numeroPorId[item.idPayment] ?? 1} · ${formatearMonedaMxn(item.totalAmount)} (${item.metodoPago.etiqueta})',
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                      ),
+                      Text(
+                        item.estaConfirmado
+                            ? 'Confirmado'
+                            : (item.estaRechazado ? 'Rechazado' : 'En revisión'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: item.estaConfirmado
+                              ? AppColors.success
+                              : (item.estaRechazado ? AppColors.error : AppColors.warning),
                         ),
                       ),
                     ],
                   ),
+                  if (item.createdAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 22, top: 2),
+                      child: Text(
+                        _formatearFecha(item.createdAt!),
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                    ),
                   if (item.rejectionReason != null && item.rejectionReason!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 22, top: 2),

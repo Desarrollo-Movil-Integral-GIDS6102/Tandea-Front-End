@@ -38,6 +38,8 @@ class RouteNames {
   static const String cambiarPassword = '/perfil/password';
 
   static const String admin = '/admin';
+  static const String adminAdministradores = '/admin/administradores';
+  static const String adminPerfil = '/admin/perfil';
   static const String adminUsuarios = '/admin/usuarios';
   static const String adminTandas = '/admin/tandas';
   static const String adminDisputaDetail = '/admin/disputas/:id';

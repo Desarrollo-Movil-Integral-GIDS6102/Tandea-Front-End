@@ -32,6 +32,10 @@ abstract class TandasRepository {
 
   /// Libera los números del usuario y lo saca de la tanda mientras siga PENDIENTE.
   Future<Result<int>> salirDeTanda(String id) async => const Success(0);
+
+  /// Libera un número específico del usuario autenticado mientras la tanda esté PENDIENTE.
+  /// Retorna la cantidad de números que aún conserva en esa tanda.
+  Future<Result<int>> liberarNumero(String idTanda, int idNumber) async => const Success(0);
 }
 
 

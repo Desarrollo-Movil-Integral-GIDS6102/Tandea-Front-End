@@ -94,7 +94,7 @@ class PlanTandaResult extends Equatable {
 /// 1. totalNumeros = numParticipantes + (tieneNumeroMuerto ? 1 : 0)
 /// 2. totalPagos = totalNumeros * numVueltas
 /// 3. totalTurnos = totalNumeros * numVueltas
-/// 4. montoPorTurno = montoCuota * totalNumeros (operado en centavos enteros)
+/// 4. montoPorTurno = montoCuota * numParticipantes (operado en centavos enteros; el número muerto agrega 1 turno de fondo de respaldo pero no incrementa la bolsa de cada turno)
 /// 5. montoTotalPorParticipante = montoCuota * totalPagos (operado en centavos enteros)
 /// 6. fechaFin = fechaInicio + (totalTurnos - 1) periodos según periodicidad:
 ///    - diaria: +1 día por turno
@@ -127,8 +127,9 @@ PlanTandaResult calcularPlan(PlanTandaInput input) {
   final totalTurnos = totalNumeros * input.numVueltas;
 
   // Cálculos monetarios en centavos enteros para evitar imprecisión IEEE 754
+  // La bolsa por turno siempre la aportan los participantes reales (numParticipantes).
   final cuotaCentavos = (input.montoCuota * 100).round();
-  final montoPorTurnoCentavos = cuotaCentavos * totalNumeros;
+  final montoPorTurnoCentavos = cuotaCentavos * input.numParticipantes;
   final montoTotalPorParticipanteCentavos = cuotaCentavos * totalPagos;
 
   final montoPorTurno = double.parse((montoPorTurnoCentavos / 100.0).toStringAsFixed(2));

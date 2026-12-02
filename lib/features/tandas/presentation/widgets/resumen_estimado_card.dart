@@ -160,6 +160,9 @@ class ResumenEstimadoCard extends StatelessWidget {
                               context,
                               label: 'Total por persona',
                               value: _formatMoneda(plan!.montoTotalPorParticipante),
+                              subtitle: tieneNumeroMuerto
+                                  ? '(incluye cuota de fondo #0)'
+                                  : null,
                               icon: Icons.payments_outlined,
                             ),
                           ),

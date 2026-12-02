@@ -41,6 +41,9 @@ class TandasRepositoryFake implements TandasRepository {
   Future<Result<int>> salirDeTanda(String id) async => const Success(1);
 
   @override
+  Future<Result<int>> liberarNumero(String idTanda, int idNumber) async => const Success(0);
+
+  @override
   Future<Result<TandaEntity>> actualizarTanda(String id, {required String nombre, String? descripcion}) async =>
       const Success(_tanda);
   @override

@@ -504,6 +504,25 @@ class _Encabezado extends StatelessWidget {
                   perfil.email,
                   style: const TextStyle(color: Colors.white70, fontSize: 13.5),
                 ),
+                if (perfil.rol == 'admin_global') ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    key: const Key('perfil_badge_admin'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Administrador Global',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -60,11 +60,13 @@ class ApiConstants {
   // Admin endpoints
   static const String adminMetricasEndpoint = '/admin/metricas';
   static const String adminUsuariosEndpoint = '/admin/usuarios';
+  static const String adminAdministradoresEndpoint = '/admin/administradores';
   static const String adminDisputasEndpoint = '/admin/disputas';
   static const String adminConfiguracionEndpoint = '/admin/configuracion';
   static const String adminUsersEndpoint = '/admin/usuarios';
   static const String adminTandasEndpoint = '/tandas';
   static String adminSuspenderUsuarioEndpoint(int id) => '/admin/usuarios/$id/suspender';
+  static String adminCambiarEstadoAdminEndpoint(int id) => '/admin/administradores/$id/estado';
   static String adminDisputaDetalleEndpoint(int id) => '/admin/disputas/$id';
   static String adminResolverDisputaEndpoint(int id) => '/admin/disputas/$id/resolver';
 }

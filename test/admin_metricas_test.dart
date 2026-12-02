@@ -43,6 +43,28 @@ class FakeAdminRepository implements AdminRepository {
       const Error(ServerFailure('No implementado en este fake'));
 
   @override
+  Future<Result<List<AdminUsuarioEntity>>> listarAdministradores({
+    String? q,
+    bool? active,
+  }) async =>
+      const Success([]);
+
+  @override
+  Future<Result<AdminUsuarioEntity>> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  }) async =>
+      const Error(ServerFailure('No implementado en este fake'));
+
+  @override
+  Future<Result<AdminUsuarioEntity>> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  }) async =>
+      const Error(ServerFailure('No implementado en este fake'));
+
+  @override
   Future<Result<List<TandaEntity>>> listarTandasAdmin({
     String? search,
     String? status,

@@ -22,6 +22,8 @@ abstract class TandasRemoteDataSource {
   Future<TandaModel> updateTanda(String id, {required String name, String? description});
   Future<void> cerrarNumeroMuerto(String id);
   Future<int> salirDeTanda(String id);
+
+  Future<int> liberarNumero(String idTanda, int idNumber);
 }
 
 class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
@@ -313,6 +315,28 @@ class TandasRemoteDataSourceImpl implements TandasRemoteDataSource {
       NetworkErrorHandler.handleDioException(
         e,
         fallbackMessage: 'Error al salir de la tanda',
+      );
+    }
+  }
+
+  @override
+  Future<int> liberarNumero(String idTanda, int idNumber) async {
+    try {
+      final response = await apiClient.delete<dynamic>(
+        '${ApiConstants.tandasEndpoint}/$idTanda/numeros/$idNumber',
+      );
+      final rawData = response.data;
+      if (rawData is Map<String, dynamic>) {
+        final data = rawData['data'];
+        if (data is Map<String, dynamic>) {
+          return (data['numerosRestantes'] as num?)?.toInt() ?? 0;
+        }
+      }
+      return 0;
+    } on DioException catch (e) {
+      NetworkErrorHandler.handleDioException(
+        e,
+        fallbackMessage: 'Error al liberar el número',
       );
     }
   }

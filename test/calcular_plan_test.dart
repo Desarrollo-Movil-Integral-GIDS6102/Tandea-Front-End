@@ -41,7 +41,7 @@ void main() {
       expect(resultado.totalNumeros, equals(5)); // 4 + 1
       expect(resultado.totalPagos, equals(5));
       expect(resultado.totalTurnos, equals(5));
-      expect(resultado.montoPorTurno, equals(2500.0));
+      expect(resultado.montoPorTurno, equals(2000.0)); // 4 participantes * 500
       expect(resultado.montoTotalPorParticipante, equals(2500.0));
       // 5 turnos -> periodos = 4 -> 4 * 15 = 60 días
       expect(resultado.fechaFin, equals(DateTime(2026, 3, 2)));
@@ -76,7 +76,7 @@ void main() {
 
       expect(res.totalNumeros, equals(6));
       expect(res.totalTurnos, equals(6));
-      expect(res.montoPorTurno, equals(600.0));
+      expect(res.montoPorTurno, equals(500.0)); // 5 participantes * 100
       expect(res.fechaFin, equals(DateTime(2026, 1, 6)));
     });
 

@@ -22,6 +22,25 @@ abstract class AdminRepository {
     String? motivo,
   });
 
+  /// Lista las cuentas de Administrador Global (`GET /admin/administradores?q=&active=`).
+  Future<Result<List<AdminUsuarioEntity>>> listarAdministradores({
+    String? q,
+    bool? active,
+  });
+
+  /// Crea un nuevo Administrador Global con contraseña aleatoria enviada por correo (`POST /admin/administradores`).
+  Future<Result<AdminUsuarioEntity>> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  });
+
+  /// Activa o desactiva otra cuenta de Administrador Global (`PATCH /admin/administradores/:id/estado`).
+  Future<Result<AdminUsuarioEntity>> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  });
+
   /// Lista las tandas de la plataforma para el administrador (`GET /tandas?search=&status=`).
   Future<Result<List<TandaEntity>>> listarTandasAdmin({
     String? search,

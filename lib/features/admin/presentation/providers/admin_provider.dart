@@ -19,6 +19,12 @@ class AdminProvider extends ChangeNotifier {
   bool _isLoadingUsuarios = false;
   String? _errorUsuarios;
 
+  List<AdminUsuarioEntity> _administradores = const [];
+  bool _isLoadingAdministradores = false;
+  bool _isCreandoAdmin = false;
+  String? _errorAdministradores;
+  String _searchAdminsQuery = '';
+
   List<TandaEntity> _tandas = const [];
   bool _isLoadingTandas = false;
   String? _errorTandas;
@@ -51,6 +57,21 @@ class AdminProvider extends ChangeNotifier {
   List<AdminUsuarioEntity> get usuarios => _usuarios;
   bool get isLoadingUsuarios => _isLoadingUsuarios;
   String? get errorUsuarios => _errorUsuarios;
+
+  List<AdminUsuarioEntity> get administradores => _administradores;
+  bool get isLoadingAdministradores => _isLoadingAdministradores;
+  bool get isCreandoAdmin => _isCreandoAdmin;
+  String? get errorAdministradores => _errorAdministradores;
+  String get searchAdminsQuery => _searchAdminsQuery;
+
+  List<AdminUsuarioEntity> get administradoresFiltrados {
+    final termino = _searchAdminsQuery.trim().toLowerCase();
+    if (termino.isEmpty) return _administradores;
+    return _administradores.where((u) {
+      return u.nombreCompleto.toLowerCase().contains(termino) ||
+          u.email.toLowerCase().contains(termino);
+    }).toList();
+  }
 
   List<TandaEntity> get tandas => _tandas;
   bool get isLoadingTandas => _isLoadingTandas;
@@ -280,6 +301,102 @@ class AdminProvider extends ChangeNotifier {
       },
       failure: (failure) {
         _errorUsuarios = failure.message;
+        notifyListeners();
+        return false;
+      },
+    );
+  }
+
+  /// Consulta la lista de administradores globales (`GET /admin/administradores`).
+  Future<void> cargarAdministradores({String? q, bool? active}) async {
+    _isLoadingAdministradores = true;
+    _errorAdministradores = null;
+    notifyListeners();
+
+    final result = await adminRepository.listarAdministradores(
+      q: q,
+      active: active,
+    );
+    result.when(
+      success: (data) {
+        _administradores = data;
+        _errorAdministradores = null;
+      },
+      failure: (failure) {
+        _errorAdministradores = failure.message;
+      },
+    );
+
+    _isLoadingAdministradores = false;
+    notifyListeners();
+  }
+
+  Future<void> aplicarBusquedaAdministradores(String query) async {
+    _searchAdminsQuery = query.trim();
+    notifyListeners();
+    await cargarAdministradores(
+      q: _searchAdminsQuery.isEmpty ? null : _searchAdminsQuery,
+    );
+  }
+
+  /// Crea un nuevo Administrador Global (`POST /admin/administradores`) cuya contraseña aleatoria
+  /// se envía automáticamente por correo electrónico.
+  Future<bool> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  }) async {
+    _isCreandoAdmin = true;
+    _errorAdministradores = null;
+    notifyListeners();
+
+    final result = await adminRepository.crearAdministrador(
+      name: name,
+      lastName: lastName,
+      email: email,
+    );
+
+    final exito = result.when(
+      success: (nuevoAdmin) {
+        _administradores = [nuevoAdmin, ..._administradores];
+        _errorAdministradores = null;
+        return true;
+      },
+      failure: (failure) {
+        _errorAdministradores = failure.message;
+        return false;
+      },
+    );
+
+    _isCreandoAdmin = false;
+    notifyListeners();
+    return exito;
+  }
+
+  /// Activa o desactiva otra cuenta de Administrador Global (`PATCH /admin/administradores/:id/estado`).
+  Future<bool> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  }) async {
+    _errorAdministradores = null;
+    final result = await adminRepository.cambiarEstadoAdministrador(
+      idUser,
+      active: active,
+    );
+
+    return result.when(
+      success: (actualizado) {
+        _administradores = _administradores.map((a) {
+          if (a.idUser == idUser) {
+            return actualizado;
+          }
+          return a;
+        }).toList();
+        notifyListeners();
+        return true;
+      },
+      failure: (failure) {
+        _errorAdministradores = failure.message;
         notifyListeners();
         return false;
       },

@@ -220,12 +220,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   ? null
                   : () => adminProvider.cargarTodo(),
             ),
-          IconButton(
-            key: const Key('btn_admin_perfil'),
-            tooltip: 'Mi perfil',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => context.push(RouteNames.perfil),
-          ),
         ],
       ),
       body: adminProvider == null

@@ -51,6 +51,52 @@ class AdminRepositoryImpl implements AdminRepository {
       );
 
   @override
+  Future<Result<List<AdminUsuarioEntity>>> listarAdministradores({
+    String? q,
+    bool? active,
+  }) =>
+      _ejecutar(
+        () async {
+          final modelos = await remoteDataSource.listarAdministradores(
+            q: q,
+            active: active,
+          );
+          return modelos.map((m) => m.toEntity()).toList();
+        },
+        'Error al listar los administradores',
+      );
+
+  @override
+  Future<Result<AdminUsuarioEntity>> crearAdministrador({
+    required String name,
+    required String lastName,
+    required String email,
+  }) =>
+      _ejecutar(
+        () async => (await remoteDataSource.crearAdministrador(
+          name: name,
+          lastName: lastName,
+          email: email,
+        ))
+            .toEntity(),
+        'Error al crear el administrador',
+      );
+
+  @override
+  Future<Result<AdminUsuarioEntity>> cambiarEstadoAdministrador(
+    int idUser, {
+    required bool active,
+  }) =>
+      _ejecutar(
+        () async => (await remoteDataSource.cambiarEstadoAdministrador(
+          idUser,
+          active: active,
+        ))
+            .toEntity(),
+        'Error al actualizar el estado del administrador',
+      );
+
+  @override
   Future<Result<List<TandaEntity>>> listarTandasAdmin({
     String? search,
     String? status,
